@@ -78,7 +78,7 @@ failing tests, and hints in [`docs/exercises/`](docs/exercises/).
 - [ ] **Exercise 1:** register file (`rtl/registers.sv`)
 - [x] Decoder (`rtl/decoder.sv`)
 - [x] PC and NZP flags (`rtl/pc.sv`)
-- [ ] **Exercise 2:** LSU
+- [ ] **Exercise 2:** LSU (`rtl/lsu.sv`)
 - [ ] **Exercise 3:** scheduler
 - [ ] Fetcher
 - [ ] Core
