@@ -10,7 +10,7 @@ Simulated with Icarus Verilog and tested with cocotb. Inspired by
 sudo apt install iverilog       # Icarus Verilog 12+
 pip install cocotb              # cocotb 2.x
 make test                       # run every unit test
-make test-alu                   # run one
+make test-alu                   # run one (also: decoder, pc, registers)
 make test DATA_BITS=16          # same tests at another width
 ```
 
@@ -70,15 +70,20 @@ Not in scope yet: caches, multiple warps per core, branch divergence, tensor/SFU
 
 ## Build plan
 
-Each module gets its own cocotb test before moving on.
+Each module gets its own cocotb test before moving on. Modules marked
+**exercise** are left for you to write: each has a stub with its ports,
+failing tests, and hints in [`docs/exercises/`](docs/exercises/).
 
 - [x] ALU (`rtl/alu.sv`)
-- [ ] Register file
-- [ ] LSU
-- [ ] PC and decoder
-- [ ] Scheduler
+- [ ] **Exercise 1:** register file (`rtl/registers.sv`)
+- [x] Decoder (`rtl/decoder.sv`)
+- [x] PC and NZP flags (`rtl/pc.sv`)
+- [ ] **Exercise 2:** LSU
+- [ ] **Exercise 3:** scheduler
+- [ ] Fetcher
 - [ ] Core
-- [ ] Dispatcher and memory controllers
+- [ ] **Exercise 4:** dispatcher
+- [ ] Memory controllers, device control register, GPU top
 - [ ] Assembler (`asm/`)
 
 ## Layout
