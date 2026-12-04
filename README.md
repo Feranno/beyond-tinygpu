@@ -88,9 +88,9 @@ Modules already ticked predate it and have not been checked against it.
 - [x] Decoder (`rtl/decoder.sv`)
 - [x] PC and NZP flags (`rtl/pc.sv`)
 - [ ] **Exercise 2:** LSU (`rtl/lsu.sv`)
-- [x] Fetcher (`rtl/fetcher.sv`)
-- [x] Memory controller (`rtl/mem_controller.sv`)
-- [x] Device control register (`rtl/dcr.sv`)
+- [ ] Fetcher (`rtl/fetcher.sv`): built and tested, rigor checklist not done yet
+- [ ] Memory controller (`rtl/mem_controller.sv`): built and tested, rigor checklist not done yet
+- [ ] Device control register (`rtl/dcr.sv`): built and tested, rigor checklist not done yet
 - [ ] **Exercise 3:** scheduler (`rtl/scheduler.sv`)
 - [ ] **Exercise 4:** dispatcher (`rtl/dispatcher.sv`)
 - [ ] Core and GPU top
