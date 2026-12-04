@@ -79,6 +79,9 @@ Each module gets its own cocotb test before moving on. Modules marked
 **exercise** are left for you to write: each has a stub with its ports,
 failing tests, and hints in [`docs/exercises/`](docs/exercises/).
 
+A module is ticked off only when it passes the [rigor checklist](docs/rigor.md).
+Modules already ticked predate it and have not been checked against it.
+
 - [x] ALU (`rtl/alu.sv`)
 - [ ] **Exercise 1:** register file (`rtl/registers.sv`)
 - [x] Decoder (`rtl/decoder.sv`)
