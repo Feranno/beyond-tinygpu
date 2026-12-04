@@ -13,6 +13,9 @@ experiments. Read them in this order; it's the order an instruction flows.
 | [dcr.md](dcr.md) | `rtl/dcr.sv` | holds the thread count the host wrote |
 | [fetcher.md](fetcher.md) | `rtl/fetcher.sv` | reads the next instruction from program memory, one per core |
 | [mem_controller.md](mem_controller.md) | `rtl/mem_controller.sv` | queues many memory requests onto a few channels |
+| [core.md](core.md) | `rtl/core.sv` | wires one block's worth of everything together |
+| [gpu.md](gpu.md) | `rtl/gpu.sv` | the whole chip: DCR, dispatcher, cores, memory controllers |
+| [assembler.md](assembler.md) | `asm/assembler.py` | turns `.asm` text into instructions |
 
 Exercises you write yourself have their own guides in [`../exercises/`](../exercises/).
 

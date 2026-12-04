@@ -71,6 +71,8 @@ Arithmetic is unsigned and wraps at `DATA_BITS`. NZP bits are
 `[2] = N (rs < rt)`, `[1] = Z (rs == rt)`, `[0] = P (rs > rt)`, the same
 order as the `nzp` field of BRnzp.
 
+Kernels live in `kernels/` and are assembled by `asm/assembler.py`.
+
 Not in scope yet: caches, multiple warps per core, branch divergence, tensor/SFU units.
 
 ## Build plan
@@ -93,8 +95,8 @@ Modules already ticked predate it and have not been checked against it.
 - [ ] Device control register (`rtl/dcr.sv`): built and tested, rigor checklist not done yet
 - [ ] **Exercise 3:** scheduler (`rtl/scheduler.sv`)
 - [ ] **Exercise 4:** dispatcher (`rtl/dispatcher.sv`)
-- [ ] Core and GPU top
-- [ ] Assembler (`asm/`)
+- [ ] Core and GPU top (`rtl/core.sv`, `rtl/gpu.sv`): built; tests pass once exercises 1 to 4 are done
+- [ ] Assembler (`asm/assembler.py`) and kernels (`kernels/`): built and tested
 
 ## Layout
 
