@@ -58,8 +58,8 @@ from the LSU, and the core waits in its FETCH stage until it's done:
 > **Q2.** While in FETCH_FETCHED, `fetch` is still 1. Why doesn't the fetcher send a second request?
 > <details><summary>Answer</summary>The `fetch` input is only checked in FETCH_IDLE. In FETCHED, it only waits for `decode`.</details>
 
-> **Q3.** Memory answers after 0 extra clocks. How many clocks does the FETCH stage last, at the minimum?
-> <details><summary>Answer</summary>Run the test and look at Waves to check yourself: IDLE→FETCHING on the first edge, the controller's channel picks it up, memory answers, the controller passes ready back. It's several clocks even with a fast memory, because every hop is a flip-flop. That's why real GPUs fetch ahead and cache instructions.</details>
+> **Q3.** In the unit test, a Python memory is wired straight to the fetcher. With latency 0 it raises ready on the clock right after it sees valid. How many rising clock edges from `fetch` going high to `fetcher_state = FETCHED`?
+> <details><summary>Answer</summary>Two. Edge 1: IDLE → FETCHING, valid goes high. Memory sees it and raises ready. Edge 2: the fetcher sees ready → FETCHED. In the full GPU the memory controller sits in between and adds a clock to pick the request and a clock to pass the answer back, so FETCH takes at least four. Every hop is a flip-flop. That's why real GPUs cache instructions.</details>
 
 ## 5. Try it
 
