@@ -2,6 +2,18 @@
 
 **File:** `rtl/alu.sv` · **Test:** `make test-alu` · You built its little brother in lesson 1 (`adder.sv`).
 
+## The vision
+
+![Where it fits](../img/where-alu.svg)
+
+The ALU does each thread's arithmetic: ADD, SUB, MUL, DIV, and the compare
+that branches depend on. One per thread, so the core has 4. All 4 get the same
+operation from the shared decoder but different numbers from their own
+registers: same operation, different data. It acts in the EXECUTE
+[stage](../concepts.md#the-six-stages).
+
+---
+
 ## 1. The picture
 
 Your breadboard ALU was two 74LS283 adders plus XOR gates: it could add or
@@ -9,22 +21,7 @@ subtract, chosen by the SU line, and the result went onto the bus when EO was hi
 
 Ours does four operations, plus a compare, and **remembers** its result:
 
-```
-               alu_op (which operation)   alu_cmp (compare instead?)
-                         │                        │
-                ┌────────▼────────────────────────▼───┐
-   rs_data ────▶│  ADD  SUB  MUL  DIV      compare    │
-   rt_data ────▶│   └──────┬──────┘       (N, Z, P)   │
-                │        pick one ◀───────────┘       │
-                │           │                         │
-                │    result register (flip-flops)     │──▶ alu_out
-                └─────────────────▲───────────────────┘
-                     only loads when execute=1 and enable=1
-```
-
-**One per thread.** A core has 4 threads, so 4 ALUs. All four get the same
-`alu_op` from the decoder, but different `rs`/`rt` values from their own
-registers. Same operation, different data: that's what "SIMD" means.
+![The ALU](../img/alu.svg)
 
 ## 2. Every name in the file
 

@@ -2,6 +2,17 @@
 
 **File:** `rtl/decoder.sv` · **Test:** `make test-decoder`
 
+## The vision
+
+![Where it fits](../img/where-decoder.svg)
+
+The decoder turns a 16-bit instruction into the control word every thread
+obeys. There is **one per core**, shared by all 4 threads, and that's the whole
+reason threads run the same instruction: only one decoder is telling them what
+to do. It acts in the DECODE [stage](../concepts.md#the-six-stages).
+
+---
+
 ## 1. The picture
 
 On your breadboard, the microcode EEPROM was the decoder. The instruction's
@@ -10,23 +21,7 @@ word: AI, AO, RI, EO, SU... each a wire telling one chip what to do.
 
 Ours does the same job, for a 16-bit instruction:
 
-```
-   instruction (16 bits)
-   ┌──────┬───────┬───────┬───────┐
-   │15..12│ 11..8 │ 7..4  │ 3..0  │
-   │opcode│  rd   │  rs   │  rt   │
-   └──┬───┴───┬───┴───┬───┴───┬───┘
-      │       └───────┴───────┴────▶ rd_addr, rs_addr, rt_addr, immediate, nzp
-      ▼                              (copied straight out: "fields")
-   ┌──────────────┐
-   │ case(opcode) │───────────────▶ reg_write_enable, reg_src, mem_read_enable,
-   └──────────────┘                 mem_write_enable, nzp_write_enable,
-                                    alu_op, alu_cmp, branch, ret
-                                    (the control word)
-```
-
-**One per core**, shared by all 4 threads. That's why every thread runs the
-same instruction: there's only one decoder telling them what to do.
+![The decoder](../img/decoder.svg)
 
 ## 2. Every name in the file
 

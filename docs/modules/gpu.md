@@ -2,24 +2,19 @@
 
 **File:** `rtl/gpu.sv` · **Test:** `make test-gpu` (needs all four exercises finished)
 
+## The vision
+
+![Where it fits](../img/where-gpu.svg)
+
+This is the whole chip: the [DCR, dispatcher, two memory controllers and the
+cores](../concepts.md#whos-who), wired together. Read it last; it's where every module
+you've met meets the others. Its tests need all four exercises finished.
+
+---
+
 ## 1. The picture
 
-```
-                       host (cocotb testbench)
-                        │ dcr_write   │ start        ▲ done
-                        ▼             ▼              │
-   ┌──────────────────────────── gpu ────────────────┴────────────────┐
-   │  DCR ──thread_count──▶ dispatcher ──start/reset/block_id──▶ cores│
-   │                                                                  │
-   │   core 0 (4 threads)                   core 1 (4 threads)        │
-   │    │fetcher  │4 LSUs                    │fetcher  │4 LSUs        │
-   │    ▼         ▼                          ▼         ▼              │
-   │  program memory controller ◀─────────────┘   data memory controller
-   │  (2 fetchers → 1 channel)                    (8 LSUs → 4 channels)│
-   └──────┬───────────────────────────────────────────────┬───────────┘
-          ▼                                               ▼
-   program memory (testbench)                      data memory (testbench)
-```
+![A launch from the outside](../img/gpu-host.svg)
 
 Everything on the left of your breadboard (clock, program loading by DIP
 switches) is now the host: a Python testbench that loads both memories, writes

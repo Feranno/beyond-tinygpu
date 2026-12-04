@@ -2,21 +2,23 @@
 
 **File:** `rtl/dcr.sv` · **Test:** `make test-dcr` · The smallest module in the GPU.
 
+## The vision
+
+![Where it fits](../img/where-dcr.svg)
+
+The DCR is the GPU's front door: the host writes how many threads to launch,
+then presses start. One per GPU. It's the smallest module, and the
+[dispatcher](../concepts.md#threads-and-blocks) reads it.
+
+---
+
 ## 1. The picture
 
 On your breadboard, you loaded a program with DIP switches and pressed a button
 to start. A GPU is started by a CPU (the **host**) instead: the host writes
 some settings into the GPU, then says "go". The DCR is where the setting lives.
 
-```
-   host (our cocotb testbench)
-     │ write_enable, write_data = 10
-     ▼
-   ┌──────────────┐
-   │     DCR      │── thread_count = 10 ──▶ dispatcher
-   │ (8 flip-flops)│
-   └──────────────┘
-```
+![The DCR](../img/dcr.svg)
 
 It's exactly your A register from lesson 1: load when `write_enable` is 1,
 hold otherwise.

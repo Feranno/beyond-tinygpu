@@ -2,6 +2,17 @@
 
 **File:** `rtl/fetcher.sv` · **Test:** `make test-fetcher` · Read this after exercise 2 (LSU): it's the same handshake.
 
+## The vision
+
+![Where it fits](../img/where-fetcher.svg)
+
+The fetcher reads the next instruction from [program memory](../concepts.md#two-memories).
+One per core: all threads share the instruction, so one fetch serves all 4.
+It speaks the same [handshake](../concepts.md#the-validready-handshake) as the LSU, so
+read it after exercise 2.
+
+---
+
 ## 1. The picture
 
 On your breadboard, fetching was two microcode steps: CO MI (put the PC into
@@ -11,19 +22,7 @@ register). RAM answered instantly.
 Here, program memory can be slow, so fetching uses the valid/ready handshake
 from the LSU, and the core waits in its FETCH stage until it's done:
 
-```
-                    current_pc
-                        │
-   ┌────────────────────▼─────────────┐   mem_read_valid   ──▶  program
-   │ FETCH_IDLE ─fetch─▶ FETCH_FETCHING│   mem_read_address ──▶  memory
-   │      ▲                  │ ready   │   ◀── mem_read_ready    controller
-   │      └─decode── FETCH_FETCHED ◀───┘   ◀── mem_read_data
-   └────────────────────┬─────────────┘
-                        ▼
-                   instruction ──▶ decoder
-```
-
-**One per core.** All threads share the instruction, so one fetch serves all 4.
+![The fetcher's states](../img/fetcher-states.svg)
 
 ## 2. Every name in the file
 

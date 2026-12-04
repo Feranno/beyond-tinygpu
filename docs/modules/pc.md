@@ -2,6 +2,17 @@
 
 **File:** `rtl/pc.sv` · **Test:** `make test-pc` · You built a simple one in lesson 1 (`counter.sv`).
 
+## The vision
+
+![Where it fits](../img/where-pc.svg)
+
+The PC decides which instruction comes next: the next one in line, or a
+branch target if the flags say so. One per thread. Today all threads follow
+the same path, so the core uses thread 0's answer; keeping one per thread is
+what later allows *divergence* (threads taking different branches).
+
+---
+
 ## 1. The picture
 
 Your breadboard PC was a 74LS161 counter: CE made it count up by one, J loaded
@@ -10,29 +21,12 @@ carry or zero flag was set.
 
 Ours is the same idea, split in two: the flags live here too.
 
-```
-                     current_pc
-                         │
-         ┌───────────────▼────────────────────────────┐
-         │   taken? ── yes ──▶ next_pc = target       │
-         │     │                                      │──▶ next_pc
-         │     no ──────────▶ next_pc = current_pc+1  │
-         │     ▲                                      │
-         │  branch AND (nzp_flags AND nzp) ≠ 0        │
-         │              ▲                             │
-         │     nzp_flags register ◀── alu_out[2:0]    │
-         │     (saved by CMP)         when CMP's UPDATE│
-         └────────────────────────────────────────────┘
-```
+![The PC](../img/pc.svg)
 
 **Flags.** Your computer had a carry flag and a zero flag. Ours has three:
 **N** (rs was less than rt), **Z** (equal), **P** (greater). `CMP R1, R2`
 sets exactly one of them. Then `BRnzp` jumps if *any* flag it names is set:
 `BRz 5` jumps if equal, `BRnp 5` jumps if not equal, `BRnzp 5` always jumps.
-
-**One per thread.** Right now all threads follow the same path, so the core
-uses thread 0's `next_pc`. Keeping a PC per thread is what later allows
-*divergence* (threads taking different branches), a stretch goal.
 
 ## 2. Every name in the file
 

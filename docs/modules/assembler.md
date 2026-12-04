@@ -2,17 +2,20 @@
 
 **File:** `asm/assembler.py` · **Test:** `python3 -m pytest test/test_assembler.py`
 
+## The vision
+
+The assembler turns kernels you can read (`ADD R1, R2, R3`) into the 16-bit
+numbers program memory holds. It's Python, not hardware, and runs before the
+GPU does: the step you did by hand with DIP switches on your breadboard.
+
+---
+
 ## 1. The picture
 
 On your breadboard you programmed by hand: look up LDA's opcode (0001), add the
 address, set 8 DIP switches. The assembler does that lookup for you:
 
-```
-  kernels/matadd.asm             assembler            program memory
-  ──────────────────            ───────────           ──────────────
-  ADD R0, R0, %threadIdx   ──▶   0x300F        ──▶     slot 1
-  LDR R4, R4               ──▶   0x7440        ──▶     slot 6
-```
+![The assembler](../img/assembler.svg)
 
 It runs in two passes. Pass 1 finds labels (`loop:`) and notes which
 instruction number each one is. Pass 2 encodes each line, replacing labels

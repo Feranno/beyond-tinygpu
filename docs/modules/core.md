@@ -1,32 +1,25 @@
 # Guide: the core
 
-**File:** `rtl/core.sv` · **Test:** `make test-core` (needs exercises 1 to 3 finished)
+**File:** `rtl/core.sv` · **Test:** `make test-core`
 
-This file has almost no logic of its own. It's **wiring**: it places the
-modules you've met and connects them. Reading it is practice at the skill you
-asked for: finding your way around a bigger codebase.
+## The vision
+
+![Where it fits](../img/where-core.svg)
+
+A core runs one block of threads. It has almost no logic of its own: it's
+**wiring** that places one scheduler, fetcher and decoder plus 4 copies of the
+per-thread parts, and connects them. In NVIDIA terms a core is a tiny **SM**
+(streaming multiprocessor) and its 4 threads are a tiny **warp**. Reading it is
+practice at finding your way around a bigger codebase. Its tests need
+exercises 1 to 3 finished.
+
+---
 
 ## 1. The picture
 
 Your breadboard was one control unit (step counter + EEPROM) driving one set of
-registers and one ALU. A core is one control unit driving **four** sets:
-
-```
-  ┌──────────────────────────────── core ─────────────────────────────────┐
-  │  scheduler ──core_state──▶ fetch/decode/request/execute/update strobes │
-  │      ▲ next_pc[0]                                                      │
-  │  fetcher ──instruction──▶ decoder ──control word (rd, rs, alu_op...)─┐ │
-  │                                                                      │ │
-  │   ┌─ thread 0 ─────────┐ ┌─ thread 1 ─┐ ┌─ thread 2 ─┐ ┌─ thread 3 ─┐│ │
-  │   │ registers ⇄ ALU    │ │    ...     │ │    ...     │ │    ...     │◀┘ │
-  │   │     ⇅      PC      │ │            │ │            │ │            │   │
-  │   │    LSU ⇄ data mem  │ │            │ │            │ │            │   │
-  │   └────────────────────┘ └────────────┘ └────────────┘ └────────────┘   │
-  └────────────────────────────────────────────────────────────────────────┘
-```
-
-In NVIDIA terms a core is a tiny **SM** (streaming multiprocessor), and the 4
-threads moving together are a tiny **warp**.
+registers and one ALU. A core is one control unit driving **four** sets: the
+right half of the picture above. Everything in that frame is `rtl/core.sv`.
 
 ## 2. Every name in the file
 

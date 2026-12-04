@@ -2,6 +2,18 @@
 
 **File:** `rtl/mem_controller.sv` · **Test:** `make test-mem_controller` · Read after the LSU (exercise 2) and the fetcher.
 
+## The vision
+
+![Where it fits](../img/where-mem_controller.svg)
+
+Many units want memory at once, but memory has only a few paths in. The
+memory controller is the queue in between. The GPU has two: one for
+[data memory](../concepts.md#two-memories) (8 LSUs, 4 channels, reads and writes) and
+one for program memory (2 fetchers, 1 channel, reads only). Read it after the
+LSU (exercise 2) and the fetcher.
+
+---
+
 ## 1. The picture
 
 Your breadboard had one RAM chip and one thing using it at a time. Our GPU has
@@ -13,17 +25,7 @@ The controller is the queue in between, like a counter with a few clerks:
 each free clerk (channel) calls the next waiting customer (consumer), takes
 their order to the kitchen (memory), and hands back the answer.
 
-```
-   consumers (LSUs)                                  memory channels
-   LSU0 ─valid,addr──▶ ┌──────────────────────────┐ ─▶ ch0 valid,addr ─▶ ┐
-   LSU1 ─valid,addr──▶ │ channel 0: IDLE/WAIT/RESP│ ─▶ ch1 ...           │ data
-   ...                 │ channel 1: IDLE/WAIT/RESP│ ─▶ ...               │ memory
-   LSU7 ─valid,addr──▶ │ ...                      │ ◀─ ready, data       ┘
-        ◀─ready,data── └──────────────────────────┘
-```
-
-The same module is used twice: for **data memory** (8 LSUs, 4 channels, reads
-and writes) and for **program memory** (2 fetchers, 1 channel, reads only).
+![The data memory controller](../img/mem_controller.svg)
 
 ## 2. Every name in the file
 
