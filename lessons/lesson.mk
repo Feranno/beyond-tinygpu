@@ -1,0 +1,22 @@
+# Shared by the lesson folders. Each Makefile lists its TASKS, then includes this.
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+COMPILE_ARGS += -g2012
+export PYTHONPATH := $(CURDIR)/..:$(PYTHONPATH)
+
+.PHONY: all $(TASKS)
+all: $(TASKS)
+
+$(TASKS):
+	-$(MAKE) --no-print-directory sim TASK=$@
+
+ifdef TASK
+VERILOG_SOURCES     = $(CURDIR)/$(TASK).sv
+COCOTB_TOPLEVEL     = $(TASK)
+COCOTB_TEST_MODULES = test_$(TASK)
+SIM_BUILD           = sim_build/$(TASK)
+include $(shell cocotb-config --makefiles)/Makefile.sim
+endif
+
+clean::
+	rm -rf sim_build results.xml __pycache__
