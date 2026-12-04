@@ -11,5 +11,14 @@ module adder #(
 );
 
   // TODO: an always_comb block (or assign statements).
+  // assign sum = a + b;
+  
+  logic [WIDTH-1:0] b_inv;
+  assign b_inv = ~b;
+ 
+  always_comb begin
+    if (subtract) {carry, result} = a + b_inv + 1;
+    else          {carry, result} = a + b;
+  end
 
 endmodule

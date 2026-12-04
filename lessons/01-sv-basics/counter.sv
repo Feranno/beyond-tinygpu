@@ -11,5 +11,9 @@ module counter #(
 );
 
   // TODO: one always_ff block.
-
+  always_ff @(posedge clk) begin
+    if (reset) pc <= 0;
+    if (jump) pc = jump_addr;
+    else if (count_enable) pc <= pc + 1;
+  end
 endmodule

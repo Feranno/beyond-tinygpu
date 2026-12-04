@@ -10,5 +10,8 @@ module register #(
 );
 
   // TODO: one always_ff block.
-
+  always_ff @(posedge clk) begin
+    if (reset) q <= 0;
+    else if (load) q <= d;
+  end 
 endmodule
