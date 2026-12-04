@@ -14,6 +14,14 @@ LSU (exercise 2) and the fetcher.
 
 ---
 
+## The code, wire by wire
+
+![mem_controller.sv, wire by wire](../img/map-mem_controller.svg)
+
+Open `rtl/mem_controller.sv` beside this. Each box is an `always` block, `assign` or instance in the file, each wire is a port or signal with its real name, and the black tags are the values in one example.
+
+---
+
 ## 1. The picture
 
 Your breadboard had one RAM chip and one thing using it at a time. Our GPU has

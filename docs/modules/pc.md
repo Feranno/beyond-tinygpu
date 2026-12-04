@@ -13,15 +13,22 @@ what later allows *divergence* (threads taking different branches).
 
 ---
 
+## The code, wire by wire
+
+![pc.sv, wire by wire](../img/map-pc.svg)
+
+Open `rtl/pc.sv` beside this. Each box is an `always` block, `assign` or instance in the file, each wire is a port or signal with its real name, and the black tags are the values in one example.
+
+---
+
 ## 1. The picture
 
 Your breadboard PC was a 74LS161 counter: CE made it count up by one, J loaded
 a new address from the bus (a jump). Your JC/JZ instructions jumped only if the
 carry or zero flag was set.
 
-Ours is the same idea, split in two: the flags live here too.
-
-![The PC](../img/pc.svg)
+Ours is the same idea, and the flags live here too: `nzp_flags` in the map
+above, next to the `next_pc` register.
 
 **Flags.** Your computer had a carry flag and a zero flag. Ours has three:
 **N** (rs was less than rt), **Z** (equal), **P** (greater). `CMP R1, R2`

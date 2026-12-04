@@ -12,6 +12,14 @@ you've met meets the others. Its tests need all four exercises finished.
 
 ---
 
+## The code, wire by wire
+
+![gpu.sv, wire by wire](../img/map-gpu.svg)
+
+Open `rtl/gpu.sv` beside this. Each box is an `always` block, `assign` or instance in the file, each wire is a port or signal with its real name, and the black tags are the values in one example.
+
+---
+
 ## 1. The picture
 
 ![A launch from the outside](../img/gpu-host.svg)

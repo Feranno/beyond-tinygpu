@@ -13,6 +13,14 @@ read it after exercise 2.
 
 ---
 
+## The code, wire by wire
+
+![fetcher.sv, wire by wire](../img/map-fetcher.svg)
+
+Open `rtl/fetcher.sv` beside this. Each box is an `always` block, `assign` or instance in the file, each wire is a port or signal with its real name, and the black tags are the values in one example.
+
+---
+
 ## 1. The picture
 
 On your breadboard, fetching was two microcode steps: CO MI (put the PC into

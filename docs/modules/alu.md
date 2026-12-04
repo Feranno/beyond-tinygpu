@@ -14,14 +14,21 @@ registers: same operation, different data. It acts in the EXECUTE
 
 ---
 
+## The code, wire by wire
+
+![alu.sv, wire by wire](../img/map-alu.svg)
+
+Open `rtl/alu.sv` beside this. Each box is an `always` block, `assign` or instance in the file, each wire is a port or signal with its real name, and the black tags are the values in one example.
+
+---
+
 ## 1. The picture
 
 Your breadboard ALU was two 74LS283 adders plus XOR gates: it could add or
 subtract, chosen by the SU line, and the result went onto the bus when EO was high.
 
 Ours does four operations, plus a compare, and **remembers** its result:
-
-![The ALU](../img/alu.svg)
+the two `always_comb` boxes and the `alu_out` register in the map above.
 
 ## 2. Every name in the file
 

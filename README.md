@@ -23,8 +23,8 @@ make test DATA_BITS=16          # same tests at another width
 
 ![beyond-tinygpu architecture](docs/img/architecture.svg)
 
-Every diagram in `docs/` is drawn by [`docs/img/gen.py`](docs/img/gen.py)
-(`python3 docs/img/gen.py`). Start with [the big picture](docs/concepts.md).
+Every diagram in `docs/` is drawn by [`docs/img/gen.py`](docs/img/gen.py), and the
+wire-by-wire code maps by [`docs/img/maps.py`](docs/img/maps.py). Start with [the big picture](docs/concepts.md).
 
 Each instruction goes through six stages, run by the core's scheduler:
 **fetch → decode → request → wait → execute → update**.

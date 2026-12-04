@@ -12,13 +12,20 @@ then presses start. One per GPU. It's the smallest module, and the
 
 ---
 
+## The code, wire by wire
+
+![dcr.sv, wire by wire](../img/map-dcr.svg)
+
+Open `rtl/dcr.sv` beside this. Each box is an `always` block, `assign` or instance in the file, each wire is a port or signal with its real name, and the black tags are the values in one example.
+
+---
+
 ## 1. The picture
 
 On your breadboard, you loaded a program with DIP switches and pressed a button
 to start. A GPU is started by a CPU (the **host**) instead: the host writes
-some settings into the GPU, then says "go". The DCR is where the setting lives.
-
-![The DCR](../img/dcr.svg)
+some settings into the GPU, then says "go". The DCR is where the setting lives: the single `thread_count` register in the
+map above.
 
 It's exactly your A register from lesson 1: load when `write_enable` is 1,
 hold otherwise.

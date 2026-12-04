@@ -13,6 +13,14 @@ to do. It acts in the DECODE [stage](../concepts.md#the-six-stages).
 
 ---
 
+## The code, wire by wire
+
+![decoder.sv, wire by wire](../img/map-decoder.svg)
+
+Open `rtl/decoder.sv` beside this. Each box is an `always` block, `assign` or instance in the file, each wire is a port or signal with its real name, and the black tags are the values in one example.
+
+---
+
 ## 1. The picture
 
 On your breadboard, the microcode EEPROM was the decoder. The instruction's

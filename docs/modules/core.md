@@ -15,6 +15,14 @@ exercises 1 to 3 finished.
 
 ---
 
+## The code, wire by wire
+
+![core.sv, wire by wire](../img/map-core.svg)
+
+Open `rtl/core.sv` beside this. Each box is an `always` block, `assign` or instance in the file, each wire is a port or signal with its real name, and the black tags are the values in one example.
+
+---
+
 ## 1. The picture
 
 Your breadboard was one control unit (step counter + EEPROM) driving one set of

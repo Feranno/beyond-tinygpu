@@ -4,7 +4,8 @@ Start with [the big picture](../concepts.md): what the GPU is for, who's who,
 the six stages and the handshake. The guides build on it and don't repeat it.
 
 One guide per module that's already built. Each one follows the same order as
-the exercises: the vision (where it sits in the GPU) first, then the picture, every name defined, when it acts, then a
+the exercises: the vision (where it sits in the GPU) first, then the code
+wire by wire (a map of the .sv with example values), then the picture, every name defined, when it acts, then a
 walk through the code with **predict-then-check** questions and small
 experiments. Read them in this order; it's the order an instruction flows.
 
