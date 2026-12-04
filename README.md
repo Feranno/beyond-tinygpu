@@ -77,7 +77,8 @@ Not in scope yet: caches, multiple warps per core, branch divergence, tensor/SFU
 
 Each module gets its own cocotb test before moving on. Modules marked
 **exercise** are left for you to write: each has a stub with its ports,
-failing tests, and hints in [`docs/exercises/`](docs/exercises/).
+failing tests, and a step-by-step guide in [`docs/exercises/`](docs/exercises/).
+Every finished module has a reading guide in [`docs/modules/`](docs/modules/README.md).
 
 A module is ticked off only when it passes the [rigor checklist](docs/rigor.md).
 Modules already ticked predate it and have not been checked against it.
@@ -87,11 +88,12 @@ Modules already ticked predate it and have not been checked against it.
 - [x] Decoder (`rtl/decoder.sv`)
 - [x] PC and NZP flags (`rtl/pc.sv`)
 - [ ] **Exercise 2:** LSU (`rtl/lsu.sv`)
-- [ ] **Exercise 3:** scheduler
-- [ ] Fetcher
-- [ ] Core
-- [ ] **Exercise 4:** dispatcher
-- [ ] Memory controllers, device control register, GPU top
+- [x] Fetcher (`rtl/fetcher.sv`)
+- [x] Memory controller (`rtl/mem_controller.sv`)
+- [x] Device control register (`rtl/dcr.sv`)
+- [ ] **Exercise 3:** scheduler (`rtl/scheduler.sv`)
+- [ ] **Exercise 4:** dispatcher (`rtl/dispatcher.sv`)
+- [ ] Core and GPU top
 - [ ] Assembler (`asm/`)
 
 ## Layout
