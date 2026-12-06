@@ -1,16 +1,27 @@
 # Lessons
 
-Short exercises that lead up to the parts of this GPU. Each adds one idea, takes a
-few lines and has its own tests. About 80% of the work is writing circuits, and the
+Short exercises that lead up to the parts of this GPU. Each lesson follows a
+step of **Start here** ([Keep the ALUs busy](https://feranno.github.io/build-a-gpu/)),
+explains every new piece of SystemVerilog with an example, and ends at the real
+module in `rtl/` that uses it. About 80% of the work is writing circuits, and the
 rest is reading. In the playground, **Map** shows the order.
 
-| Folder | You'll build | Then you're ready for |
-|---|---|---|
-| [Draw with wires](00-pictures/README.md) | circuits that draw, ending with a ball | |
-| [Lesson 1](01-sv-basics/README.md) | a register, an adder and a counter | |
-| [Four at once](02-four-at-once/README.md) | four pixels per clock, a small ALU, numbered registers | `rtl/registers.sv` |
-| [Wait for an answer](03-waiting/README.md) | circuits that ask memory and wait | `rtl/lsu.sv`, `rtl/scheduler.sv` |
-| [Share the work](04-sharing/README.md) | circuits that split up jobs | `rtl/dispatcher.sv` |
+Every guide has the same shape:
+
+1. **Where you are**: the step on the path, and the problem from Start here it solves.
+2. **What you'll build**: each task, and the part of the GPU it becomes.
+3. **SystemVerilog you need**: the new syntax, with examples and the traps.
+4. **Tasks**: the goal, what the test checks, how to think about it, common
+   mistakes, and hints that open one at a time.
+5. **Check yourself**: short questions with the answers folded away.
+
+| Lesson | The problem from Start here | You'll build | Then you're ready for |
+|---|---|---|---|
+| [Warm-up · Draw with wires](00-pictures/README.md) | the job: shade 256 pixels of a ball | circuits that turn a pixel's position into a brightness, ending with the ball | |
+| [Step 1 · Registers and logic](01-sv-basics/README.md) | the first chip: one ALU, like your breadboard | a register, an adder/subtractor and a program counter | `rtl/alu.sv`, `rtl/pc.sv` |
+| [Steps 2–3 · Four lanes](02-four-at-once/README.md) | add three more ALUs that share one decoder | four pixels per clock, an ALU that chooses its operation, registers chosen by number | `rtl/registers.sv` |
+| [Steps 4–5 · Waiting for memory](03-waiting/README.md) | memory takes 13 clocks a trip, and you can't know how many | circuits that ask, wait any time and keep the answer, and a stage counter that waits for the slowest lane | `rtl/lsu.sv`, `rtl/scheduler.sv` |
+| [Step 7 · Handing out work](04-sharing/README.md) | copy the whole machine: two cores | circuits that split threads into groups of four and deal them out | `rtl/dispatcher.sv` |
 
 ## Setup (once)
 
