@@ -51,7 +51,7 @@ function verdict(p,j){
 function figure(p,j){
  if(!p.figure)return`<h3>The output</h3><p>No picture for this one: the result is a number that either matches the published value or doesn't, and the verdict above says which.</p>`;
  const live=j&&j.status=="done"&&j.match;
- return`<h3>The picture</h3><div class="fig" data-src="/fig/${p.id}.png"><img src="/fig/${p.id}.png" alt="${esc(p.title)}"></div>
+ return`<h3>The picture</h3><div class="fig" data-src="fig/${p.id}.png"><img src="fig/${p.id}.png" alt="${esc(p.title)}"></div>
  <div class="cap">${live?"Drawn from the saved output, which the live run above just reproduced word for word.":"Drawn from the report's saved output. Run the program to reproduce that output live."} Click the picture to enlarge it.</div>
  <p><b>What you're looking at.</b> ${p.figure}</p>
  <p style="margin-top:12px"><b>What to pay attention to:</b></p><ul class="notice">${p.notice.map(n=>`<li>${n}</li>`).join("")}</ul>`}
@@ -75,17 +75,17 @@ function view(force){const p=P.find(x=>x.id==sel),j=J[sel];if(!p)return;
  <h3>What the report found</h3><p>${p.result}</p>${figure(p,j)}${stepper(p,j)}<h3>Limits</h3><p>${p.limits}</p>
  <h3>Foundational sources</h3><p>Where the ideas in this program come from. Start with the first.</p><ol class="src">${p.sources.map(([t,w,u,why])=>`<li><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a> · <span class="mute">${esc(w)}</span><br>${esc(why)}</li>`).join("")}</ol></div>`;
  const cur=$("pre .cur");if(cur)cur.parentNode.scrollTop=cur.offsetTop-cur.parentNode.offsetTop-80}
-async function poll(){J=await (await fetch("/api/jobs")).json();list();view()}
+async function poll(){J=await (await fetch("api/jobs")).json();list();view()}
 function go(d){const t=J[sel]?.trace||[];step=Math.max(0,Math.min(t.length-1,step+d));view()}
 function stopPlay(){clearInterval(timer);timer=null}
 document.addEventListener("click",async e=>{const pr=e.target.closest(".prog"),fg=e.target.closest(".fig");
  if(pr){sel=pr.dataset.id;step=0;stopPlay();list();view();$("#view").scrollTop=0;return}
  if(fg){$("#zoom img").src=fg.dataset.src;$("#zoom").style.display="flex";return}
  if(e.target.closest("#zoom")){$("#zoom").style.display="none";return}
- const id=e.target.id;if(id=="run"||id=="again"){step=0;await fetch("/api/run/"+sel,{method:"POST"});poll()}
- if(id=="all"){await fetch("/api/run/all",{method:"POST"});poll()}
+ const id=e.target.id;if(id=="run"||id=="again"){step=0;await fetch("api/run/"+sel,{method:"POST"});poll()}
+ if(id=="all"){await fetch("api/run/all",{method:"POST"});poll()}
  if(id=="next")go(1);if(id=="prev")go(-1);
  if(id=="play"){if(timer)stopPlay();else timer=setInterval(()=>{const t=J[sel]?.trace||[];if(step>=t.length-1){stopPlay();view()}else go(1)},450);view()}});
 document.addEventListener("keydown",e=>{if(e.key=="ArrowRight")go(1);if(e.key=="ArrowLeft")go(-1);if(e.key=="Escape")$("#zoom").style.display="none"});
-(async()=>{const i=await (await fetch("/api/info")).json();P=i.programs;$("#rtl").textContent="GPU: "+i.rtl;list();view(true);poll();setInterval(poll,1000)})();
+(async()=>{const i=await (await fetch("api/info")).json();P=i.programs;$("#rtl").textContent="GPU: "+i.rtl;list();view(true);poll();setInterval(poll,1000)})();
 </script></body></html>
