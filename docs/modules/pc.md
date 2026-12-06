@@ -1,15 +1,43 @@
-# Guide: the program counter (PC)
+# Step 6 module · The program counter: which instruction runs next, and when to jump
 
-**File:** `rtl/pc.sv` · **Test:** `make test-pc` · You built a simple one in lesson 1 (`counter.sv`).
+**File:** `rtl/pc.sv` · **Test:** `make test-pc`
 
-## The vision
+## Where you are
+
+The module guides are for the parts that come already written. You read them,
+answer the questions, and break them on purpose to see which test notices.
+
+1. Warm-up: draw with wires. The ball as a fixed circuit.
+2. Step 1: registers and logic. Register, adder, program counter.
+3. Steps 2–3: four lanes. Four ALUs share one decoder, and each lane has its own registers.
+4. Steps 4–5: waiting for memory. The LSU and the scheduler.
+5. **Step 6: one complete core, `rtl/core.sv`.** ← this module: one of the parts `rtl/core.sv` wires together, one per lane.
+6. Step 7: handing out work across two cores.
+7. Steps 8–9: shared memory, then your own program draws the ball.
+
+## The problem this module solves
+
+A program is a list of instructions. Most of the time the next one is simply the
+one after this, but loops and `if`s need **jumps**. The box picture is the first
+one that needs this: "if the column is less than 4, skip the part that makes the
+pixel white". In the ball kernel's instructions that's a `CMP` (compare) and
+then a `BR` (branch): jump to another instruction if the compare came out a
+certain way.
+
+So something has to remember the last compare's result, and use it to decide
+where to go next. That's the program counter (PC).
 
 ![Where it fits](../img/where-pc.svg)
 
-The PC decides which instruction comes next: the next one in line, or a
-branch target if the flags say so. One per thread. Today all threads follow
-the same path, so the core uses thread 0's answer; keeping one per thread is
-what later allows *divergence* (threads taking different branches).
+## You already built most of this
+
+| Lesson task | What it taught | Where it is in `rtl/pc.sv` |
+|---|---|---|
+| `counter.sv` (Step 1) | count up by 1, or jump to `jump_addr`; 15 + 1 wraps to 0 | `next_pc` is `current_pc + 1`, or `target` when the branch is taken |
+| `register.sv` (Step 1) | load on a clock edge, hold otherwise | `nzp_flags`, loaded only after a `CMP` |
+
+New here: the jump depends on flags saved from an earlier instruction, and
+each lane has its own PC, even though today only lane 0's is used.
 
 ---
 
@@ -87,6 +115,22 @@ branch's EXECUTE (one instruction later) already sees them.
 
 ## 6. Check yourself
 
-1. Your breadboard had JC (jump if carry) and JZ (jump if zero). Which BRnzp
-   would act like JZ after a CMP?
-2. Why does the ALU produce the flags but the PC store them?
+<details>
+<summary>1. Your breadboard had JC (jump if carry) and JZ (jump if zero). Which BRnzp would act like JZ after a CMP?</summary>
+
+`BRz`. CMP sets Z when the two numbers are equal, which is when their difference
+is zero, so `BRz` jumps exactly when JZ would have after a subtraction.
+</details>
+
+<details>
+<summary>2. Why does the ALU produce the flags but the PC store them?</summary>
+
+Comparing is a subtraction, and the ALU already subtracts. But the flags are
+needed one instruction **later**, by the branch, and by then the ALU has
+calculated something new. The PC is the part that uses them, and it saves them
+only when the decoder says the instruction was a CMP.
+</details>
+
+## What comes next
+
+The PC says which instruction comes next. Something has to bring it in from program memory: the [fetcher](fetcher.md).

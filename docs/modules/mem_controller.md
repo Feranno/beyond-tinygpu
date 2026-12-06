@@ -1,16 +1,43 @@
-# Guide: the memory controller
+# Step 8 module · The memory controller: queue many requests onto a few paths into memory
 
-**File:** `rtl/mem_controller.sv` · **Test:** `make test-mem_controller` · Read after the LSU (exercise 2) and the fetcher.
+**File:** `rtl/mem_controller.sv` · **Test:** `make test-mem_controller`
 
-## The vision
+## Where you are
+
+The module guides are for the parts that come already written. You read them,
+answer the questions, and break them on purpose to see which test notices.
+
+1. Warm-up: draw with wires. The ball as a fixed circuit.
+2. Step 1: registers and logic. Register, adder, program counter.
+3. Steps 2–3: four lanes. Four ALUs share one decoder, and each lane has its own registers.
+4. Steps 4–5: waiting for memory. The LSU and the scheduler.
+5. Step 6: one complete core, `rtl/core.sv`.
+6. Step 7: handing out work across two cores.
+7. **Steps 8–9: shared memory, then your own program draws the ball.** ← this module: how two cores share one memory (Step 8).
+
+## The problem this module solves
+
+Two cores have 8 LSUs between them, and any of them may want data memory in the
+same clock. Memory can only work on a few requests at once: here 4. From Start
+here, one trip is 13 clocks (10 for memory, 3 for asking and collecting), so
+requests that don't get a path have to **queue**. Something has to pick who goes
+next, send each request down a free path, and hand the answer back to the right
+LSU. That's the memory controller.
+
+The GPU has two: one for data memory (8 LSUs, 4 channels, reads and writes) and
+one for program memory (2 fetchers, 1 channel, reads only).
 
 ![Where it fits](../img/where-mem_controller.svg)
 
-Many units want memory at once, but memory has only a few paths in. The
-memory controller is the queue in between. The GPU has two: one for
-[data memory](../concepts.md#two-memories) (8 LSUs, 4 channels, reads and writes) and
-one for program memory (2 fetchers, 1 channel, reads only). Read it after the
-LSU (exercise 2) and the fetcher.
+## You already built most of this
+
+| Lesson task or exercise | What it taught | Where it is in `rtl/mem_controller.sv` |
+|---|---|---|
+| `ask.sv`, `load.sv` (Steps 4–5) | both sides of the valid/ready handshake | the controller is the "memory" side to each LSU, and the "asker" side to memory |
+| `deal.sv` (Step 7) | hand each free core the next job, never the same one twice | each free channel takes the next waiting request, never one another channel already has |
+| exercise 4, `rtl/dispatcher.sv` | the `found` loop: act on only the first one that qualifies | the `claimed` loop, which does the same for channels |
+
+Read it after exercise 2 (LSU) and the fetcher.
 
 ---
 
@@ -50,8 +77,8 @@ their order to the kitchen (memory), and hands back the answer.
 **Ports:** every port is an *array*, one entry per consumer or channel.
 `logic [NUM_CONSUMERS-1:0][ADDR_BITS-1:0] consumer_read_address` means "one
 address per consumer, side by side": consumer 2's address is
-`consumer_read_address[2]`. (This is a *packed 2-D array*; lesson 1's arrays had
-one dimension.)
+`consumer_read_address[2]`. (This is a *packed 2-D array*, which you met in Steps 2–3 as `light[0]` to
+`light[3]` in `four.sv`.)
 
 | Name | Plain meaning |
 |---|---|
@@ -85,7 +112,7 @@ The cores feel it as the length of their WAIT (data) and FETCH (program) stages.
 > **Q2.** Channels 0 and 1 are both idle and only LSU 5 is waiting. Who gets it, and why doesn't the other channel take it too?
 > <details><summary>Answer</summary>Channel 0, because the loop visits it first. It sets `claimed[5] = 1` with a blocking `=`, so when the loop reaches channel 1 a moment later in the same clock, consumer 5 already looks taken.</details>
 
-> **Q3.** That `claimed` line uses `=` inside `always_ff`. Doesn't lesson 1 say always `<=`?
+> **Q3.** That `claimed` line uses `=` inside `always_ff`. Doesn't Step 1 say always `<=`?
 > <details><summary>Answer</summary>`<=` is for flip-flops. `claimed` and `found` aren't flip-flops: they're temporary helper variables, recalculated from scratch every clock and never read in a later clock. Blocking `=` makes the loop see its own earlier steps. This is the one exception to the rule, and only for scratch variables declared inside the block.</details>
 
 > **Q4.** All 8 LSUs ask at once and memory takes 10 clocks per request. Roughly how long until the last LSU gets its answer?
@@ -101,5 +128,22 @@ The cores feel it as the length of their WAIT (data) and FETCH (program) stages.
 
 ## 6. Check yourself
 
-1. Which consumer waits longest under heavy load, and why? (Hint: "lower numbers win ties".)
-2. Why is the same module fine for program memory, with `WRITE_ENABLE = 0`?
+<details>
+<summary>1. Which consumer waits longest under heavy load, and why?</summary>
+
+The highest-numbered one (LSU 7 in the data controller). Each free channel takes
+the lowest-numbered waiting consumer, so when the queue is long, low numbers keep
+winning ties. A fairer controller would take turns (round robin).
+</details>
+
+<details>
+<summary>2. Why is the same module fine for program memory, with `WRITE_ENABLE = 0`?</summary>
+
+A fetcher only ever reads, so the program controller never sees a write request.
+`WRITE_ENABLE = 0` makes sure it ignores one anyway, so a bug can't overwrite
+the program. Everything else, the queue and the handshake, is identical.
+</details>
+
+## What comes next
+
+Every part is now built. The [GPU top level](gpu.md) wires them into one chip.

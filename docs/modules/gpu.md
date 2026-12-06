@@ -1,14 +1,42 @@
-# Guide: the GPU top level
+# Step 8 module · The whole GPU: every part wired together, and one launch from start to finish
 
 **File:** `rtl/gpu.sv` · **Test:** `make test-gpu` (needs all four exercises finished)
 
-## The vision
+## Where you are
+
+The module guides are for the parts that come already written. You read them,
+answer the questions, and break them on purpose to see which test notices.
+
+1. Warm-up: draw with wires. The ball as a fixed circuit.
+2. Step 1: registers and logic. Register, adder, program counter.
+3. Steps 2–3: four lanes. Four ALUs share one decoder, and each lane has its own registers.
+4. Steps 4–5: waiting for memory. The LSU and the scheduler.
+5. Step 6: one complete core, `rtl/core.sv`.
+6. Step 7: handing out work across two cores.
+7. **Steps 8–9: shared memory, then your own program draws the ball.** ← this module: everything wired together (Step 8).
+
+## The problem this module solves
+
+You have a core that runs one block, a dispatcher that hands out blocks, a DCR
+that holds the launch size and a controller that shares memory. This file
+connects them into one chip that the host can load, start and read back. It's
+the GPU Start here measures: two cores draw the ball in 5,526 clocks.
+
+When `make test-gpu` passes, every module you wrote works with every module you
+didn't, on real programs.
 
 ![Where it fits](../img/where-gpu.svg)
 
-This is the whole chip: the [DCR, dispatcher, two memory controllers and the
-cores](../concepts.md#whos-who), wired together. Read it last; it's where every module
-you've met meets the others. Its tests need all four exercises finished.
+## You already built most of this
+
+| Lesson task or exercise | Where it is in `rtl/gpu.sv` |
+|---|---|
+| `four.sv`'s `genvar` loop (Steps 2–3) | the `cores` loop that places 2 copies of `core.sv` |
+| exercise 4, the dispatcher | instantiated here, driving each core's `start`, `reset` and `block_id` |
+| `register.sv` (Step 1) | the DCR |
+
+New here: numbering. Each LSU in the chip needs one number for the memory
+controller: core × 4 + lane.
 
 ---
 
@@ -74,6 +102,28 @@ Run `make test-gpu` and read the log lines like
 Predict first: if you set `max_latency` to 0 in `test_gpu.py`, will the cycle
 count drop a little or a lot? Then try it.
 
+<details>
+<summary>Answer</summary>
+
+A little. With delays up to 3 clocks, `test_matadd` takes 186 cycles; with 0 it
+takes 149, about 20 % fewer. Most of the time is the fixed cost of every hop
+through a flip-flop (fetcher to controller to memory and back) and the six
+stages, not memory's own delay. With Start here's 10-clock memory, the delay is
+a much bigger share.
+</details>
+
 ## 6. Check yourself
 
-Draw this page's picture from memory, then check it against the code.
+<details>
+<summary>Draw this page's picture from memory, then check it against the code. What should be on it?</summary>
+
+The host on the outside. Inside: the DCR (thread count) feeding the dispatcher;
+the dispatcher starting and resetting two cores; each core's fetcher going to the
+program memory controller (1 channel); each core's 4 LSUs going to the data
+memory controller (8 consumers, 4 channels); both controllers going out to the
+memories the testbench plays.
+</details>
+
+## What comes next
+
+The chip works. Step 9 is the payoff: write the ball as a program, assemble it with the [assembler](assembler.md), and run it on your GPU.

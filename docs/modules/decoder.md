@@ -1,15 +1,44 @@
-# Guide: the decoder
+# Steps 2–3 module · The decoder: one per core, turning 16 bits into the orders all four lanes obey
 
 **File:** `rtl/decoder.sv` · **Test:** `make test-decoder`
 
-## The vision
+## Where you are
+
+The module guides are for the parts that come already written. You read them,
+answer the questions, and break them on purpose to see which test notices.
+
+1. Warm-up: draw with wires. The ball as a fixed circuit.
+2. Step 1: registers and logic. Register, adder, program counter.
+3. **Steps 2–3: four lanes** ← this module: the one decoder the four lanes share.
+4. Steps 4–5: waiting for memory. The LSU and the scheduler.
+5. Step 6: one complete core, `rtl/core.sv`.
+6. Step 7: handing out work across two cores.
+7. Steps 8–9: shared memory, then your own program draws the ball.
+
+## The problem this module solves
+
+Four lanes only help if something tells all four the **same thing** at the same
+time: "add R2 and R3 and put the answer in R1". Start here's Step 2 shares one
+decoder between four ALUs. That's the whole trick of a GPU: the expensive part
+that works out *what to do* is built once, and only the cheap parts that *do it*
+are copied.
+
+The program is stored as 16-bit numbers. The decoder reads one and sets every
+control wire for that instruction: which registers to read and write, which ALU
+operation, whether to load, store or branch.
 
 ![Where it fits](../img/where-decoder.svg)
 
-The decoder turns a 16-bit instruction into the control word every thread
-obeys. There is **one per core**, shared by all 4 threads, and that's the whole
-reason threads run the same instruction: only one decoder is telling them what
-to do. It acts in the DECODE [stage](../concepts.md#the-six-stages).
+## You already built most of this
+
+| Lesson task | What it taught | Where it is in `rtl/decoder.sv` |
+|---|---|---|
+| `calc.sv` (Steps 2–3) | `op` picks the ALU's operation | the decoder is what sets `alu_op` from the instruction's top 4 bits |
+| `shelf.sv` (Steps 2–3) | registers picked by a 4-bit **number** | `rd_addr`, `rs_addr`, `rt_addr` are three of those numbers, cut straight out of the instruction |
+| `register.sv` (Step 1) | load on a clock edge, hold otherwise | every output is loaded in DECODE and held for the rest of the instruction |
+
+New here: cutting fields out of a 16-bit word (`instruction[11:8]`), and
+setting every control signal to 0 before turning on the ones this instruction needs.
 
 ---
 
@@ -93,6 +122,22 @@ word for the whole instruction, just like your EEPROM's outputs held for a step.
 
 ## 6. Check yourself
 
-1. Map our signals to your breadboard: which of ours is most like RI? like AI? like J?
-2. Why does a GPU core need only one decoder for many threads, when a CPU with
-   4 cores needs 4?
+<details>
+<summary>1. Map our signals to your breadboard: which of ours is most like RI? like AI? like J?</summary>
+
+RI (RAM in) is `mem_write_enable`: STR writes memory. AI (A register in) is
+`reg_write_enable`, with `rd_addr` saying *which* register, because we have 16
+instead of one. J is `branch`, with `nzp` saying when.
+</details>
+
+<details>
+<summary>2. Why does a GPU core need only one decoder for many threads, when a CPU with 4 cores needs 4?</summary>
+
+A CPU's cores run different programs, or different places in one program, so
+each needs its own instruction worked out. A GPU core's threads all run the same
+instruction at the same moment, so it only has to be worked out once.
+</details>
+
+## What comes next
+
+The decoder says *what* this instruction does. Something has to say *which* instruction comes next, including jumps: the [program counter](pc.md).

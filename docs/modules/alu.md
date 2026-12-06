@@ -1,16 +1,43 @@
-# Guide: the ALU
+# Steps 2–3 module · The ALU: each lane's calculator, which also compares numbers for branches
 
-**File:** `rtl/alu.sv` · **Test:** `make test-alu` · You built its little brother in lesson 1 (`adder.sv`).
+**File:** `rtl/alu.sv` · **Test:** `make test-alu`
 
-## The vision
+## Where you are
+
+The module guides are for the parts that come already written. You read them,
+answer the questions, and break them on purpose to see which test notices.
+
+1. Warm-up: draw with wires. The ball as a fixed circuit.
+2. Step 1: registers and logic. Register, adder, program counter.
+3. **Steps 2–3: four lanes** ← this module: one ALU per lane.
+4. Steps 4–5: waiting for memory. The LSU and the scheduler.
+5. Step 6: one complete core, `rtl/core.sv`.
+6. Step 7: handing out work across two cores.
+7. Steps 8–9: shared memory, then your own program draws the ball.
+
+## The problem this module solves
+
+Start here's first chip had one ALU, and it drew the ball in 123,072 clocks.
+Step 2's fix is **four lanes**: four ALUs that obey the same instruction at the
+same time, each on its own lane's numbers. That made the GPU 3.6× faster.
+
+So each lane needs a calculator that can do every arithmetic instruction the
+ball kernel uses (ADD, SUB, MUL, DIV), and one more job: **compare** two numbers,
+so that the program can branch. The box picture needs that: "if the column is
+less than 4, make the pixel black" is a compare followed by a jump.
 
 ![Where it fits](../img/where-alu.svg)
 
-The ALU does each thread's arithmetic: ADD, SUB, MUL, DIV, and the compare
-that branches depend on. One per thread, so the core has 4. All 4 get the same
-operation from the shared decoder but different numbers from their own
-registers: same operation, different data. It acts in the EXECUTE
-[stage](../concepts.md#the-six-stages).
+## You already built most of this
+
+| Lesson task | What it taught | Where it is in `rtl/alu.sv` |
+|---|---|---|
+| `adder.sv` (Step 1) | add or subtract, chosen by one wire | the `ALU_ADD` and `ALU_SUB` lines |
+| `calc.sv` (Steps 2–3) | an `always_comb` with a `case` on `op`, every answer worked out all the time | the `case (alu_op)` that makes `arith` |
+| `register.sv` (Step 1) | load on a clock edge, hold otherwise | `alu_out`, loaded only in EXECUTE |
+
+New here: DIV, the compare flags (`nzp`), and the `execute`/`enable` rules
+every per-lane part follows.
 
 ---
 
@@ -46,7 +73,9 @@ the two `always_comb` boxes and the `alu_out` register in the map above.
 | `nzp` | internal | the three compare flags before they're stored |
 | `NZP_N`, `NZP_Z`, `NZP_P` | constants | which bit of `nzp` means **n**egative (rs < rt), **z**ero (rs == rt), **p**ositive (rs > rt). Defined in `gpu_pkg.sv` |
 
-`unique case`, `always_comb`, `always_ff` and `'0` / `'1` are from lesson 1.
+`always_comb` is from the Warm-up, `always_ff` and `'0` / `'1` from Step 1, and
+`case` from Steps 2–3. `unique case` is a `case` that also promises exactly one
+branch matches, so the simulator warns you if none does.
 `DATA_BITS'(nzp)` is a width cast: "make this 3-bit value DATA_BITS wide".
 
 ## 3. When it acts
@@ -91,6 +120,31 @@ adder chips: they don't wait for a clock.
 
 ## 6. Check yourself
 
-1. Why does every thread need its own ALU, but they can share one decoder?
-2. Where do the N, Z, P flags go after the ALU, and which instruction reads them?
-   (Hint: [pc.md](pc.md).)
+<details>
+<summary>1. Why does every thread need its own ALU, but they can share one decoder?</summary>
+
+The decoder works out **what** to do, which is the same for every thread. The
+ALU does the arithmetic on **this thread's** numbers, which are different in each
+lane. Sharing the ALU would mean doing the lanes one after another, which is the
+first chip again.
+</details>
+
+<details>
+<summary>2. Where do the N, Z, P flags go after the ALU, and which instruction reads them?</summary>
+
+After a `CMP`, the ALU puts the flags in the bottom 3 bits of `alu_out`. In
+UPDATE the PC saves them in `nzp_flags`. The next `BRnzp` reads them to decide
+whether to jump. See [pc.md](pc.md).
+</details>
+
+<details>
+<summary>3. In Try it 1, which tests fail when you swap `rs - rt` to `rt - rs`?</summary>
+
+`test_edge_cases` and `test_random`: the only two that check a subtraction's
+answer. The other three check reset and holding, which don't care what the
+calculation is.
+</details>
+
+## What comes next
+
+The ALU calculates whatever it's told. The next guide is the part that does the telling: the [decoder](decoder.md).

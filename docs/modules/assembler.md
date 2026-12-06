@@ -1,12 +1,35 @@
-# Guide: the assembler
+# Step 9 tool · The assembler: turn the program you write into the numbers the GPU runs
 
 **File:** `asm/assembler.py` · **Test:** `python3 -m pytest test/test_assembler.py`
 
-## The vision
+## Where you are
 
-The assembler turns kernels you can read (`ADD R1, R2, R3`) into the 16-bit
-numbers program memory holds. It's Python, not hardware, and runs before the
-GPU does: the step you did by hand with DIP switches on your breadboard.
+The module guides are for the parts that come already written. You read them,
+answer the questions, and break them on purpose to see which test notices.
+
+1. Warm-up: draw with wires. The ball as a fixed circuit.
+2. Step 1: registers and logic. Register, adder, program counter.
+3. Steps 2–3: four lanes. Four ALUs share one decoder, and each lane has its own registers.
+4. Steps 4–5: waiting for memory. The LSU and the scheduler.
+5. Step 6: one complete core, `rtl/core.sv`.
+6. Step 7: handing out work across two cores.
+7. **Steps 8–9: shared memory, then your own program draws the ball.** ← this tool: you need it to write the ball program (Step 9).
+
+## The problem this tool solves
+
+Step 9's payoff is your own program drawing the ball on your GPU. Program memory
+holds 16-bit numbers, but you want to write `ADD R1, R2, R3`, not `0x3123`. On
+your breadboard you did that lookup by hand and set DIP switches. The assembler
+does it for you. It's Python, not hardware, and it runs before the GPU does.
+
+If you did the Steps 2–3 Map extra, you've used it once already: it asks you to
+write `SUB R4, R4, R5` in bits by hand, then check it with the assembler.
+
+## You already built most of this
+
+Nothing in SystemVerilog. But the [decoder guide](decoder.md) is the same table
+read the other way: the decoder turns bits into fields, and the assembler turns
+fields into bits. If you can decode `0x3123` by hand, you can assemble it.
 
 ---
 
@@ -47,3 +70,18 @@ those flags; plain `BR` always jumps.
 
 Write your own kernel: `C[i] = A[i] - B[i]`. Copy `kernels/matadd.asm`, change
 one line, and add a test to `test/test_gpu.py` modelled on `test_matadd`.
+
+## 5. Check yourself
+
+<details>
+<summary>Why does the assembler need two passes over the program?</summary>
+
+A branch can jump **forward**, to a label written further down. On the first
+pass the assembler hasn't seen that label yet, so it can't know its number. Pass
+1 only records where every label is; pass 2 encodes, and by then every label
+has a number.
+</details>
+
+## What comes next
+
+Write the Step 9 kernels in `kernels/`: fade, stripes, the box (which needs a branch) and the ball. When the ball comes out with a few wrong pixels, the Map's next step, divergence, explains why.
