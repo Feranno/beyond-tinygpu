@@ -1,0 +1,90 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Nine programs, live</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><style>
+:root{--bg:#141414;--panel:#1c1c1c;--line:#2e2e2e;--ink:#ececec;--mute:#a0a0a0;--pass:#6fcf8a;--fail:#ff7a6b;--warn:#e8b84a;--accent:#7fb3f0;--code:ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,system-ui,sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+header b{font-size:15px}header .mute{flex:1;font-size:12px}.mute{color:var(--mute)}
+button{font:inherit;font-size:14px;background:none;color:var(--ink);border:1px solid var(--line);padding:4px 12px;cursor:pointer}
+button.primary{background:#e8e8e8;color:#111;border-color:#e8e8e8}
+main{display:grid;grid-template-columns:240px 1fr;height:calc(100vh - 51px)}
+#list{border-right:1px solid var(--line);overflow:auto}
+.prog{padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer}.prog.sel{background:var(--panel);box-shadow:inset 3px 0 var(--accent)}
+.st{font-size:12px;color:var(--mute)}.st.ok{color:var(--pass)}.st.bad{color:var(--fail)}.st.run{color:var(--warn)}
+#view{overflow:auto;padding:20px 28px 80px}#view>div{max-width:1100px}
+h2{margin:0 0 6px;font-size:24px}h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:28px 0 6px;font-weight:600}
+p{margin:0 0 8px}code{font-family:var(--code);font-size:.9em;background:#262626;padding:1px 4px}
+.verdict{margin:14px 0;padding:12px 16px;border:1px solid var(--line);background:var(--panel)}
+.verdict.ok{border-color:var(--pass)}.verdict.bad{border-color:var(--fail)}.verdict.run{border-color:var(--warn)}
+.fig{margin:8px 0 6px;background:#fff;padding:10px;cursor:zoom-in}.fig img{width:100%;display:block}
+.cap{color:var(--mute);font-size:13px;margin-bottom:10px}
+ul.notice{margin:6px 0 0;padding-left:20px}ul.notice li{margin:6px 0}
+table.steps{border-collapse:collapse;width:100%;margin:6px 0}table.steps td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.steps td:first-child{font-family:var(--code);white-space:nowrap;color:var(--accent);width:90px}
+.stepper{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 8px}
+table.trace{border-collapse:collapse;width:100%;font-family:var(--code);font-size:12.5px}
+.trace td,.trace th{padding:3px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.trace th{color:var(--mute);font-weight:500}.trace .l{text-align:left}.trace tr.now td{background:#33301f}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:18px}
+pre{font-family:var(--code);font-size:12px;background:var(--panel);padding:8px;margin:0;max-height:440px;overflow:auto}pre .cur{background:#5a4d1c}pre.algo{max-height:none;font-size:13px;line-height:1.5;padding:12px 14px;white-space:pre}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:9;cursor:zoom-out;padding:24px}
+#zoom img{max-width:100%;max-height:100%;background:#fff;padding:12px}
+@media (max-width:1100px){main{grid-template-columns:190px 1fr}.cols{grid-template-columns:minmax(0,1fr)}pre{max-height:240px}#view{padding:16px}}
+</style></head><body>
+<header><b>Nine programs, live</b><span class="mute" id="rtl"></span><button class="primary" id="all">Run all nine</button></header>
+<main><div id="list"></div><div id="view"></div></main><div id="zoom"><img alt=""></div>
+<script>
+let P=[],J={},sel="cancer",step=0,timer=null,lastKey="";
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const fmt=n=>Number(n).toLocaleString();
+function stat(j){if(!j)return["not run yet",""];if(j.status=="done")return j.match?["output identical ✓","ok"]:["output DIFFERENT ✗","bad"];
+ if(j.status=="error")return["error","bad"];return[j.status,"run"]}
+function list(){$("#list").innerHTML=P.map((p,i)=>{const[s,c]=stat(J[p.id]);return`<div class="prog ${p.id==sel?"sel":""}" data-id="${p.id}">
+ <div>${i+1}. ${esc(p.title)}</div><div class="st ${c}">${s}</div></div>`}).join("")}
+function verdict(p,j){
+ if(!j)return`<div class="verdict">Not run yet in this session. <button class="primary" id="run">Run it on the GPU</button>
+  <div class="mute" style="margin-top:6px">Running simulates every clock of the program on the GPU named at the top, then compares every output word and the clock count with the report's saved run.</div></div>`;
+ if(j.status=="error")return`<div class="verdict bad">${esc(j.error)}</div>`;
+ if(j.status!="done")return`<div class="verdict run">Simulating every clock of the GPU… ${esc(j.status)}. The longest programs take a few minutes.</div>`;
+ return`<div class="verdict ${j.match?"ok":"bad"}"><b>${j.match?"Live run: every output word is identical to the report's saved run.":"Live run: the output DIFFERS from the report's saved run."}</b><br>
+  ${fmt(j.threads)} threads · ${j.launches} launch${j.launches>1?"es":""} · ${fmt(j.clocks)} clocks ${j.clocks==j.recorded?"(identical to the saved run)":"(saved run: "+fmt(j.recorded)+")"}
+  · <button id="again">Run again</button></div>`}
+function figure(p,j){
+ if(!p.figure)return`<h3>The output</h3><p>No picture for this one: the result is a number that either matches the published value or doesn't, and the verdict above says which.</p>`;
+ const live=j&&j.status=="done"&&j.match;
+ return`<h3>The picture</h3><div class="fig" data-src="/fig/${p.id}.png"><img src="/fig/${p.id}.png" alt="${esc(p.title)}"></div>
+ <div class="cap">${live?"Drawn from the saved output, which the live run above just reproduced word for word.":"Drawn from the report's saved output. Run the program to reproduce that output live."} Click the picture to enlarge it.</div>
+ <p><b>What you're looking at.</b> ${p.figure}</p>
+ <p style="margin-top:12px"><b>What to pay attention to:</b></p><ul class="notice">${p.notice.map(n=>`<li>${n}</li>`).join("")}</ul>`}
+function stepper(p,j){
+ let h=`<h3>Step through it</h3><p>Below are the first instructions of the program as the GPU actually ran them, with what four of its threads computed at each one. Lines worth watching:</p>
+ <table class="steps">${p.steps.map(([l,t])=>`<tr><td>line ${esc(l)}</td><td>${t}</td></tr>`).join("")}</table>`;
+ if(!j||j.status!="done"||!j.trace.length)return h+`<p class="mute">Run the program to record its instructions.</p>`;
+ const t=j.trace,r=t[step]||{},lines=j.program.split("\n");
+ return h+`<div class="stepper"><button id="prev">◀ Back</button><button class="primary" id="next">Step ▶</button><button id="play">${timer?"Pause":"Play"}</button>
+  <span class="mute">instruction ${step+1} of ${t.length} recorded · clock ${fmt(r.clock)} · keys ← →</span></div>
+  <div class="cols"><div><table class="trace"><tr><th>clock</th><th>line</th><th class="l">instruction</th>${[0,1,2,3].map(i=>`<th>thread ${i}</th>`).join("")}</tr>
+  ${t.slice(Math.max(0,step-14),step+1).map((x,i,a)=>`<tr class="${i==a.length-1?"now":""}"><td>${fmt(x.clock)}</td><td>${x.pc}</td><td class="l">${esc(x.text)}</td>${x.lanes.map(v=>`<td>${esc(v)}</td>`).join("")}</tr>`).join("")}
+  </table><div class="mute" style="margin-top:6px;font-size:13px">Every row is one instruction. All four threads run it at the same clock, each on its own data, so the columns differ only where the data differs. A normal instruction takes 10 clocks, one that touches memory about 14.</div></div>
+  <div><div class="mute" style="font-size:13px">The whole program (current line highlighted)</div><pre>${lines.map((l,i)=>`<span class="${i==r.pc?"cur":""}">${esc(l)}</span>`).join("\n")}</pre></div></div>`}
+function view(force){const p=P.find(x=>x.id==sel),j=J[sel];if(!p)return;
+ const key=[sel,step,j?j.status+j.match:"-",!!timer].join("|");if(!force&&key==lastKey)return;lastKey=key;
+ $("#view").innerHTML=`<div><h2>${esc(p.title)}</h2>${verdict(p,j)}
+ <h3>The problem</h3><p>${p.problem}</p><h3>The data</h3><p>${p.data}</p><h3>How the GPU runs it</h3><p>${p.gpu}</p>
+ <h3>The algorithm, in Python</h3><p>What <b>one thread</b> does. Every thread runs this same code at the same time, each with its own <code>i</code>. The GPU's assembly does exactly this, with whole numbers only, and makes every choice with arithmetic instead of <code>if</code>, because all threads in a block must stay on the same instruction.</p>
+ <pre class="algo">${esc(p.algo)}</pre><p class="mute" style="font-size:13px;margin-top:6px">The reference model that produced the saved answer the GPU is checked against: <code>${esc(p.check)}</code></p>
+ <h3>What the report found</h3><p>${p.result}</p>${figure(p,j)}${stepper(p,j)}<h3>Limits</h3><p>${p.limits}</p></div>`;
+ const cur=$("pre .cur");if(cur)cur.parentNode.scrollTop=cur.offsetTop-cur.parentNode.offsetTop-80}
+async function poll(){J=await (await fetch("/api/jobs")).json();list();view()}
+function go(d){const t=J[sel]?.trace||[];step=Math.max(0,Math.min(t.length-1,step+d));view()}
+function stopPlay(){clearInterval(timer);timer=null}
+document.addEventListener("click",async e=>{const pr=e.target.closest(".prog"),fg=e.target.closest(".fig");
+ if(pr){sel=pr.dataset.id;step=0;stopPlay();list();view();$("#view").scrollTop=0;return}
+ if(fg){$("#zoom img").src=fg.dataset.src;$("#zoom").style.display="flex";return}
+ if(e.target.closest("#zoom")){$("#zoom").style.display="none";return}
+ const id=e.target.id;if(id=="run"||id=="again"){step=0;await fetch("/api/run/"+sel,{method:"POST"});poll()}
+ if(id=="all"){await fetch("/api/run/all",{method:"POST"});poll()}
+ if(id=="next")go(1);if(id=="prev")go(-1);
+ if(id=="play"){if(timer)stopPlay();else timer=setInterval(()=>{const t=J[sel]?.trace||[];if(step>=t.length-1){stopPlay();view()}else go(1)},450);view()}});
+document.addEventListener("keydown",e=>{if(e.key=="ArrowRight")go(1);if(e.key=="ArrowLeft")go(-1);if(e.key=="Escape")$("#zoom").style.display="none"});
+(async()=>{const i=await (await fetch("/api/info")).json();P=i.programs;$("#rtl").textContent="GPU: "+i.rtl;list();view(true);poll();setInterval(poll,1000)})();
+</script></body></html>

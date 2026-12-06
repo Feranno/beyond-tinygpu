@@ -18,6 +18,7 @@ make test                       # run every unit test
 make test-alu                   # run one (also: decoder, pc, registers)
 make test DATA_BITS=16          # same tests at another width
 make solutions                  # every test against the worked solutions (solutions/)
+python3 programs/show.py        # nine real programs running live on the GPU, step by step
 ```
 
 ## Architecture
@@ -88,6 +89,7 @@ More get added once you finish that.
 docs/       architecture diagram (.excalidraw, .svg, .png)
 rtl/        SystemVerilog: yours to fill in (gpu_pkg.sv holds shared encodings)
 solutions/  working code for every module and every One step part
+programs/   nine real programs, saved runs, and a live step-through page
 sandbox/    One step: build the GPU one small part at a time
 test/       cocotb tests, one test_<module>.py per module
 Makefile    make test / make test-<module>
