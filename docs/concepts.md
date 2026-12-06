@@ -19,19 +19,19 @@ word, so all four run the same instruction on their own numbers. That's
 
 ## Who's who
 
-| Part | How many | Job | Guide |
+| Part | How many | Job | File |
 |---|---|---|---|
-| DCR | 1 per GPU | holds "how many threads" the host asked for | [dcr](modules/dcr.md) |
-| dispatcher | 1 per GPU | cuts the threads into blocks and hands blocks to cores | [exercise 4](exercises/04-dispatcher.md) |
-| memory controller | 2 per GPU | queues many memory requests onto a few channels | [mem_controller](modules/mem_controller.md) |
-| core | 2 per GPU | runs one block of threads | [core](modules/core.md) |
-| scheduler | 1 per core | steps the block through the six stages | [exercise 3](exercises/03-scheduler.md) |
-| fetcher | 1 per core | reads the next instruction | [fetcher](modules/fetcher.md) |
-| decoder | 1 per core | turns it into a control word | [decoder](modules/decoder.md) |
+| DCR | 1 per GPU | holds "how many threads" the host asked for | `rtl/dcr.sv` |
+| dispatcher | 1 per GPU | cuts the threads into blocks and hands blocks to cores | `rtl/dispatcher.sv` |
+| memory controller | 2 per GPU | queues many memory requests onto a few channels | `rtl/mem_controller.sv` |
+| core | 2 per GPU | runs one block of threads | `rtl/core.sv` |
+| scheduler | 1 per core | steps the block through the six stages | `rtl/scheduler.sv` |
+| fetcher | 1 per core | reads the next instruction | `rtl/fetcher.sv` |
+| decoder | 1 per core | turns it into a control word | `rtl/decoder.sv` |
 | register file | 1 per thread | the thread's 16 registers | [exercise 1](exercises/01-registers.md) |
-| ALU | 1 per thread | arithmetic and compare | [alu](modules/alu.md) |
-| LSU | 1 per thread | loads and stores data memory | [exercise 2](exercises/02-lsu.md) |
-| PC | 1 per thread | works out the next instruction address | [pc](modules/pc.md) |
+| ALU | 1 per thread | arithmetic and compare | `rtl/alu.sv` |
+| LSU | 1 per thread | loads and stores data memory | `rtl/lsu.sv` |
+| PC | 1 per thread | works out the next instruction address | `rtl/pc.sv` |
 
 "1 per core" parts are why threads move together. "1 per thread" parts are
 why they can hold different numbers.

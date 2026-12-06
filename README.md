@@ -4,10 +4,10 @@ A small GPU in SystemVerilog, built from scratch one module at a time.
 Simulated with Icarus Verilog and tested with cocotb. Inspired by
 [tiny-gpu](https://github.com/adam-maj/tiny-gpu), which is used only as a reference.
 
-## New here? Start with the lessons
+## New here? Start with One step
 
-[`lessons/`](lessons/README.md) goes from a breadboard 8-bit computer to this GPU,
-one short lesson and a few hands-on tasks at a time.
+Run `make playground`. It opens one page that walks you through building this GPU
+yourself in [`sandbox/`](sandbox/README.md), one module and one small part at a time.
 
 ## Quick start
 
@@ -17,6 +17,7 @@ pip install cocotb              # cocotb 2.x
 make test                       # run every unit test
 make test-alu                   # run one (also: decoder, pc, registers)
 make test DATA_BITS=16          # same tests at another width
+make solutions                  # every test against the worked solutions (solutions/)
 ```
 
 ## Architecture
@@ -76,32 +77,18 @@ Not in scope yet: caches, multiple warps per core, branch divergence, tensor/SFU
 
 ## Build plan
 
-Each module gets its own cocotb test before moving on. Modules marked
-**exercise** are left for you to write: each has a stub with its ports,
-failing tests, and a step-by-step guide in [`docs/exercises/`](docs/exercises/).
-Every finished module has a reading guide in [`docs/modules/`](docs/modules/README.md).
-
-A module is ticked off only when it passes the [rigor checklist](docs/rigor.md).
-Modules already ticked predate it and have not been checked against it.
-
-- [x] ALU (`rtl/alu.sv`)
-- [ ] **Exercise 1:** register file (`rtl/registers.sv`)
-- [x] Decoder (`rtl/decoder.sv`)
-- [x] PC and NZP flags (`rtl/pc.sv`)
-- [ ] **Exercise 2:** LSU (`rtl/lsu.sv`)
-- [ ] Fetcher (`rtl/fetcher.sv`): built and tested, rigor checklist not done yet
-- [ ] Memory controller (`rtl/mem_controller.sv`): built and tested, rigor checklist not done yet
-- [ ] Device control register (`rtl/dcr.sv`): built and tested, rigor checklist not done yet
-- [ ] **Exercise 3:** scheduler (`rtl/scheduler.sv`)
-- [ ] **Exercise 4:** dispatcher (`rtl/dispatcher.sv`)
-- [ ] Core and GPU top (`rtl/core.sv`, `rtl/gpu.sv`): built; tests pass once exercises 1 to 4 are done
-- [ ] Assembler (`asm/assembler.py`) and kernels (`kernels/`): built and tested
+You write every module. Each starts as a stub with only its ports, and failing
+tests. The lessons lead up to them; so far they reach `rtl/registers.sv`, which has
+a step-by-step guide in [`docs/exercises/01-registers.md`](docs/exercises/01-registers.md).
+More get added once you finish that.
 
 ## Layout
 
 ```
 docs/       architecture diagram (.excalidraw, .svg, .png)
-rtl/        SystemVerilog (gpu_pkg.sv holds shared encodings)
+rtl/        SystemVerilog: yours to fill in (gpu_pkg.sv holds shared encodings)
+solutions/  working code for every module and every One step part
+sandbox/    One step: build the GPU one small part at a time
 test/       cocotb tests, one test_<module>.py per module
 Makefile    make test / make test-<module>
 ```
