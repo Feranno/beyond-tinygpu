@@ -286,3 +286,62 @@ def thread(i):                      # i = this 8-byte block
 }
 for k, (code, check) in ALGO.items():
     T[k]["algo"], T[k]["check"] = code, check
+
+# Foundational sources: where each idea comes from, best first. (title, who and when, link, why read it)
+KARPATHY = ("Neural Networks: Zero to Hero", "Andrej Karpathy, video course", "https://karpathy.ai/zero-to-hero.html",
+            "Builds a neural network from a single neuron up, in plain Python. The first lecture (micrograd) is exactly the multiply-and-add each thread here does.")
+TINYGPU = ("tiny-gpu", "Adam Majmudar, 2024", "https://github.com/adam-maj/tiny-gpu",
+           "The GPU design this one extends: same instruction set, same one-thread-per-item model.")
+SOURCES = {
+"cancer": [KARPATHY,
+  ("Breast Cancer Wisconsin (Diagnostic) dataset", "Wolberg, Mangasarian, Street and Street, UCI, 1993", "https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic",
+   "The 569 biopsies and the 30 measurements used here."),
+  ("Nuclear feature extraction for breast tumor diagnosis", "Street, Wolberg and Mangasarian, SPIE, 1993", "https://doi.org/10.1117/12.148698",
+   "The paper that defined those 30 measurements and showed a linear separator works."),
+  ("CS229 lecture notes: logistic regression", "Andrew Ng and Tengyu Ma, Stanford", "https://cs229.stanford.edu/main_notes.pdf",
+   "The maths behind the weighted sum and why its sign is the decision.")],
+"spikes": [
+  ("On a simple algorithm to calculate the 'energy' of a signal", "J. F. Kaiser, ICASSP, 1990", "https://doi.org/10.1109/ICASSP.1990.115702",
+   "Introduces the energy operator x[n]² − x[n−1]·x[n+1] used by every thread."),
+  ("A new interpretation of nonlinear energy operator and its efficacy in spike detection", "Mukhopadhyay and Ray, IEEE Trans. Biomed. Eng., 1998", "https://doi.org/10.1109/10.661154",
+   "Shows why that operator is well suited to finding neural spikes in noise."),
+  ("Unsupervised spike detection and sorting with wavelets and superparamagnetic clustering", "Quiroga, Nadasdy and Ben-Shaul, Neural Computation, 2004", "https://doi.org/10.1162/089976604774201631",
+   "The standard median-based noise threshold, and the next step after detection: sorting spikes by neuron.")],
+"digits": [KARPATHY,
+  ("Optical Recognition of Handwritten Digits dataset", "Alpaydin and Kaynak, UCI, 1998", "https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits",
+   "The 8 × 8 scans used here."),
+  ("CS229 lecture notes: neural networks", "Andrew Ng and Tengyu Ma, Stanford", "https://cs229.stanford.edu/main_notes.pdf",
+   "Layers, ReLU and argmax, written out as maths.")],
+"crispr": [
+  ("DNA targeting specificity of RNA-guided Cas9 nucleases", "Hsu et al., Nature Biotechnology, 2013", "https://doi.org/10.1038/nbt.2647",
+   "Measured how many mismatches Cas9 tolerates: why \"3 or fewer\" is the line to search for."),
+  ("Cas-OFFinder", "Bae, Park and Kim, Bioinformatics, 2014", "https://doi.org/10.1093/bioinformatics/btu048",
+   "The standard off-target search tool, and it runs on GPUs: one thread per genome position, as here.")],
+"options": [
+  ("The pricing of options and corporate liabilities", "Black and Scholes, Journal of Political Economy, 1973", "https://doi.org/10.1086/260062",
+   "The exact price this program is checked against comes from this model."),
+  ("Option pricing: a simplified approach", "Cox, Ross and Rubinstein, Journal of Financial Economics, 1979", "https://doi.org/10.1016/0304-405X(79)90015-1",
+   "The up-or-down price steps each thread takes are this binomial model."),
+  ("Options: a Monte Carlo approach", "P. Boyle, Journal of Financial Economics, 1977", "https://doi.org/10.1016/0304-405X(77)90005-8",
+   "The first paper to price options by averaging random simulated paths.")],
+"edges": [
+  ("A computational approach to edge detection", "J. Canny, IEEE PAMI, 1986", "https://doi.org/10.1109/TPAMI.1986.4767851",
+   "The foundational paper on what a good edge detector must do; Sobel is its first step."),
+  ("Digital Image Processing", "Gonzalez and Woods, textbook (Pearson)", "https://www.imageprocessingplace.com/",
+   "The standard textbook treatment of the Sobel filter and image gradients.")],
+"heat": [
+  ("Finite Difference Methods for Ordinary and Partial Differential Equations", "R. J. LeVeque, SIAM, 2007", "https://doi.org/10.1137/1.9780898717839",
+   "Why averaging the four neighbours is a step of the heat equation, and when it's stable.")],
+"mandelbrot": [
+  ("Fractal aspects of the iteration of z → λz(1 − z) for complex λ and z", "B. Mandelbrot, Annals of the NY Academy of Sciences, 1980", "https://doi.org/10.1111/j.1749-6632.1980.tb29690.x",
+   "The paper that first drew the set."),
+  ("The Beauty of Fractals", "Peitgen and Richter, Springer, 1986", "https://link.springer.com/book/10.1007/978-3-642-61717-1",
+   "The escape-time colouring used here, explained with pictures.")],
+"xtea": [
+  ("TEA, a tiny encryption algorithm", "Wheeler and Needham, Fast Software Encryption, 1994", "https://doi.org/10.1007/3-540-60590-8_29",
+   "The original cipher."),
+  ("Tea extensions (XTEA)", "Needham and Wheeler, Cambridge Computer Laboratory, 1997", "https://www.cix.co.uk/~klockstone/xtea.pdf",
+   "The corrected version this program runs, and its test vector.")],
+}
+for k, v in SOURCES.items():
+    T[k]["sources"] = v + [TINYGPU]

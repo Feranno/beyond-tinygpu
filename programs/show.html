@@ -17,7 +17,7 @@ p{margin:0 0 8px}code{font-family:var(--code);font-size:.9em;background:#262626;
 .verdict.ok{border-color:var(--pass)}.verdict.bad{border-color:var(--fail)}.verdict.run{border-color:var(--warn)}
 .fig{margin:8px 0 6px;background:#fff;padding:10px;cursor:zoom-in}.fig img{width:100%;display:block}
 .cap{color:var(--mute);font-size:13px;margin-bottom:10px}
-ul.notice{margin:6px 0 0;padding-left:20px}ul.notice li{margin:6px 0}
+ol.src{padding-left:22px}ol.src li{margin:8px 0}a{color:var(--accent)}ul.notice{margin:6px 0 0;padding-left:20px}ul.notice li{margin:6px 0}
 table.steps{border-collapse:collapse;width:100%;margin:6px 0}table.steps td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 table.steps td:first-child{font-family:var(--code);white-space:nowrap;color:var(--accent);width:90px}
 .stepper{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 8px}
@@ -72,7 +72,8 @@ function view(force){const p=P.find(x=>x.id==sel),j=J[sel];if(!p)return;
  <h3>The problem</h3><p>${p.problem}</p><h3>The data</h3><p>${p.data}</p><h3>How the GPU runs it</h3><p>${p.gpu}</p>
  <h3>The algorithm, in Python</h3><p>What <b>one thread</b> does. Every thread runs this same code at the same time, each with its own <code>i</code>. The GPU's assembly does exactly this, with whole numbers only, and makes every choice with arithmetic instead of <code>if</code>, because all threads in a block must stay on the same instruction.</p>
  <pre class="algo">${esc(p.algo)}</pre><p class="mute" style="font-size:13px;margin-top:6px">The reference model that produced the saved answer the GPU is checked against: <code>${esc(p.check)}</code></p>
- <h3>What the report found</h3><p>${p.result}</p>${figure(p,j)}${stepper(p,j)}<h3>Limits</h3><p>${p.limits}</p></div>`;
+ <h3>What the report found</h3><p>${p.result}</p>${figure(p,j)}${stepper(p,j)}<h3>Limits</h3><p>${p.limits}</p>
+ <h3>Foundational sources</h3><p>Where the ideas in this program come from. Start with the first.</p><ol class="src">${p.sources.map(([t,w,u,why])=>`<li><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a> · <span class="mute">${esc(w)}</span><br>${esc(why)}</li>`).join("")}</ol></div>`;
  const cur=$("pre .cur");if(cur)cur.parentNode.scrollTop=cur.offsetTop-cur.parentNode.offsetTop-80}
 async function poll(){J=await (await fetch("/api/jobs")).json();list();view()}
 function go(d){const t=J[sel]?.trace||[];step=Math.max(0,Math.min(t.length-1,step+d));view()}
