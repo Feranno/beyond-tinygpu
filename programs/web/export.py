@@ -20,4 +20,8 @@ rtl = f"solutions/rtl, compiled to WebAssembly by {tool} and Emscripten, simulat
 (out / "info.json").write_text(json.dumps({"rtl": rtl, "programs": progs}))
 page = (PROG / "show.html").read_text().replace("<script>", '<script src="shim.js"></script>\n<script>', 1)
 (out / "index.html").write_text(page)
-for f in ("shim.js", "worker.js"): shutil.copy(WEB / f, out / f)
+for f in ("shim.js", "worker.js", "beyond.html"): shutil.copy(WEB / f, out / f)
+# the before/after measurements (programs/beyond.py) and the branching mandelbrot they include
+shutil.copy(PROG / "beyond.json", out / "beyond.json")
+d = PROG / "divergent" / "mandelbrot" / "launch01"; dst = out / "runs" / "mandelbrot-if" / "launch01"; dst.mkdir(parents=True, exist_ok=True)
+for f in ("program.hex", "input.hex", "output.hex", "program.txt", "run.json"): shutil.copy(d / f, dst / f)

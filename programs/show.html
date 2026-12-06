@@ -30,7 +30,7 @@ pre{font-family:var(--code);font-size:12px;background:var(--panel);padding:8px;m
 #zoom img{max-width:100%;max-height:100%;background:#fff;padding:12px}
 @media (max-width:1100px){main{grid-template-columns:190px 1fr}.cols{grid-template-columns:minmax(0,1fr)}pre{max-height:240px}#view{padding:16px}}
 </style></head><body>
-<header><b>Nine programs, live</b><span class="mute" id="rtl"></span><button class="primary" id="all">Run all nine</button></header>
+<header><b>Nine programs, live</b><span class="mute" id="rtl"></span><a href="beyond.html" id="ba" style="color:var(--accent);font-size:14px;margin-right:8px">Before and after: cache, divergence, warps →</a><button class="primary" id="all">Run all nine</button></header>
 <main><div id="list"></div><div id="view"></div></main><div id="zoom"><img alt=""></div>
 <script>
 let P=[],J={},sel="cancer",step=0,timer=null,lastKey="";

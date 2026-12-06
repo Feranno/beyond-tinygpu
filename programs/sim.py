@@ -3,7 +3,7 @@ import hashlib, os, re, subprocess, tempfile, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MODS = "gpu_pkg dcr dispatcher mem_controller scheduler fetcher decoder registers alu lsu pc core gpu".split()
+MODS = "gpu_pkg dcr dispatcher mem_controller scheduler fetcher decoder registers alu lsu pc core icache sm gpu".split()
 OPS = {0: "NOP", 1: "BR", 2: "CMP", 3: "ADD", 4: "SUB", 5: "MUL", 6: "DIV", 7: "LDR", 8: "STR", 9: "CONST", 10: "XOR", 15: "RET"}
 SPECIAL = {13: "%blockIdx", 14: "%blockDim", 15: "%threadIdx"}
 
@@ -47,9 +47,14 @@ def unfinished(rtl):
 
 
 def build(rtl, out, **params):
-    rtl = Path(rtl)
-    subprocess.run(["iverilog", "-g2012", "-s", "tb", "-o", str(out)] + [f"-Ptb.{k}={v}" for k, v in params.items()]
-                   + [str(rtl / f"{m}.sv") for m in MODS] + [str(HERE / "tb.sv")], check=True, capture_output=True, text=True)
+    """Compile the bench. WARPS, ICL (instruction cache lines) and DIV switch on the
+    beyond-tiny-gpu changes, which only solutions/rtl has (sm.sv)."""
+    rtl = Path(rtl); beyond = (rtl / "sm.sv").exists()
+    ext = beyond and (params.get("WARPS", 1) > 1 or params.get("ICL", 0) > 0 or params.get("DIV", 0))
+    mods = [m for m in MODS if beyond or m not in ("icache", "sm")]
+    subprocess.run(["iverilog", "-g2012", "-s", "tb", "-o", str(out)] + (["-DBEYOND"] if beyond else []) + (["-DEXTENDED"] if ext else [])
+                   + [f"-Ptb.{k}={v}" for k, v in params.items()]
+                   + [str(rtl / f"{m}.sv") for m in mods] + [str(HERE / "tb.sv")], check=True, capture_output=True, text=True)
     return out
 
 

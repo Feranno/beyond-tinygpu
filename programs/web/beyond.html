@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Keeping the ALUs busy · beyond-tinygpu</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><style>
+:root{--bg:#fbfaf7;--ink:#1d1d1b;--mute:#6b6a66;--line:#e3e1db;--a:#b9b6ad;--b:#2b59c3;--ok:#1f7a4d;--bad:#b3261e;--code:ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:40px 24px 100px}a{color:var(--b)}
+.kicker{font:600 12px/1 var(--code);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:34px;line-height:1.15;margin:10px 0 12px;letter-spacing:-.01em}h2{font-size:22px;margin:48px 0 6px}
+.lede{font-size:18px;color:#3a3936;max-width:760px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:28px 0}.sum div{border-top:3px solid var(--ink);padding-top:10px}
+.sum b{display:block;font-size:30px;line-height:1.1;margin:4px 0}.sum span{font-size:14px;color:#3a3936}
+.ex{border-top:1px solid var(--ink);margin-top:40px;padding-top:10px}.ex .t{font-weight:700}.ex .s{color:var(--mute);font-size:14px;margin-bottom:12px}
+.src{color:var(--mute);font-size:12.5px;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-weight:600;color:var(--mute)}td:first-child,th:first-child{text-align:left}td.n{font-family:var(--code);font-size:13px}
+.bar{display:flex;align-items:center;gap:8px}.bar i{display:block;height:12px;background:var(--b)}.bar i.a{background:var(--a)}
+.seg{display:inline-flex;border:1px solid var(--ink);margin:0 0 12px}.seg button{font:inherit;font-size:13px;background:none;border:0;padding:4px 12px;cursor:pointer}
+.seg button.on{background:var(--ink);color:#fff}
+.find{display:grid;grid-template-columns:200px 1fr;gap:6px 24px;margin:18px 0}.find h3{margin:0;font-size:16px}.find p{margin:0 0 10px}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}
+.live{border:1px solid var(--line);background:#fff;padding:16px;margin-top:12px}.live select,.live button{font:inherit;padding:4px 10px}
+.live button{background:var(--ink);color:#fff;border:0;cursor:pointer}.live button:disabled{opacity:.4}
+code{font-family:var(--code);font-size:.88em;background:#efede7;padding:1px 4px}
+@media(max-width:720px){.sum{grid-template-columns:1fr}.find{grid-template-columns:1fr}}
+</style></head><body><main>
+<div class="kicker">beyond-tinygpu · before and after</div>
+<h1>Keeping the ALUs busy: three changes to tiny-gpu, measured on nine real programs</h1>
+<p class="lede" id="lede"></p>
+<div class="sum" id="sum"></div>
+
+<h2>It works</h2>
+<p id="works"></p>
+
+<h2>Why it's slow</h2>
+<p id="slow"></p>
+
+<div class="ex"><div class="t">Exhibit 1 · Clocks to finish each program, as each change is added</div>
+<div class="s">Relative to tiny-gpu's design (100%). Shorter is faster. Every bar is a full run whose output matched the saved one word for word.</div>
+<div class="seg" id="lat"><button data-l="0" class="on">memory answers at once</button><button data-l="10">memory 10 clocks away</button></div>
+<div id="ex1"></div><div class="src">Source: programs/beyond.py; same SystemVerilog (solutions/rtl) with the switches set, simulated with Verilator.</div></div>
+
+<h2>The fix, one change at a time</h2>
+<div class="find" id="finds"></div>
+
+<div class="ex"><div class="t">Exhibit 2 · How often the ALUs do arithmetic</div>
+<div class="s">ALU operations performed ÷ (clocks × 8 ALUs). The work is the same in every column; only the waiting changes.</div><div id="ex2"></div></div>
+
+<h2>Run it yourself</h2>
+<p>Both GPUs are compiled from the SystemVerilog to WebAssembly and simulate every clock in this tab. Pick a program; each GPU runs it, checks every output word against the saved run, and reports its clock count. The counts should equal Exhibit 1's first and last columns (memory answers at once).</p>
+<div class="live"><select id="pick"></select> <button id="go">Run on both GPUs</button><div id="out" style="margin-top:12px"></div></div>
+
+<h2>Method and limits</h2>
+<ul id="limits"></ul>
+<p><a href="./">← Nine programs, live</a> · <a href="https://github.com/Feranno/beyond-tinygpu/tree/main/solutions/rtl">the SystemVerilog</a> (<code>sm.sv</code>, <code>icache.sv</code>)</p>
+</main>
+<script>
+const $=s=>document.querySelector(s), f=n=>Math.round(n).toLocaleString("en-US"), x=n=>n.toFixed(n<10?1:0)+"×";
+const med=a=>{const s=[...a].sort((p,q)=>p-q),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+let B,I,lat=0;
+const R=(p,c,l=lat)=>B.programs[p].runs[c+"|"+l];
+(async()=>{
+ [B,I]=await Promise.all([fetch("beyond.json").then(r=>r.json()),fetch("info.json").then(r=>r.json())]);
+ const C=B.configs,last=C[C.length-1],nine=Object.keys(B.programs).filter(p=>p!=="mandelbrot, with if");
+ const title=p=>(I.programs.find(q=>q.id===p)||{title:"Mandelbrot, written with a real if"}).title;
+ const util=r=>r.mathops/(r.cycles*8)*100;
+ const all=Object.values(B.programs).flatMap(p=>Object.entries(p.runs));
+ const okRuns=all.filter(([k,r])=>r&&r.ok).length;
+ const sp=l=>nine.map(p=>R(p,C[0],l).cycles/R(p,last,l).cycles), spNoX=l=>nine.filter(p=>p!=="xtea").map(p=>R(p,C[0],l).cycles/R(p,last,l).cycles);
+ const u0=nine.map(p=>util(R(p,C[0],0))),u1=nine.map(p=>util(R(p,last,0)));
+ const mi=B.programs["mandelbrot, with if"].runs;
+ $("#lede").textContent=`tiny-gpu runs every thread of a block in lockstep and does one thing at a time: fetch an instruction, decode it, read registers, wait, execute, write back. Most clocks its ALUs have nothing to do. An instruction cache, per-thread branching and four warps per core, added to the same SystemVerilog, make the nine programs from the capability report finish ${x(med(spNoX(0)))} faster (median; ${x(med(spNoX(10)))} when memory is 10 clocks away), with the same 8 ALUs and identical output.`;
+ $("#sum").innerHTML=[
+  [`${okRuns} of ${all.length}`,`runs give the saved output word for word. The only failures are the ones that should fail: a program with a real <code>if</code> on a GPU without divergence.`],
+  [`${Math.min(...u0).toFixed(0)}–${Math.max(...u0).toFixed(0)}%`,`of the time the ALUs do arithmetic on tiny-gpu's design. The rest is fetching, decoding and waiting.`],
+  [`${x(med(spNoX(0)))}`,`median speed-up with all three changes (memory answers at once; ${x(med(spNoX(10)))} with memory 10 clocks away). ALUs busy ${Math.min(...u1).toFixed(0)}–${Math.max(...u1).toFixed(0)}%.`]
+ ].map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join("");
+ $("#works").innerHTML=`Each configuration is the same GPU, <code>solutions/rtl</code>, with three switches: <code>ICACHE_LINES</code>, <code>DIVERGE</code> and <code>WARPS</code>. With all three off it is tiny-gpu's design, and it reproduces the saved clock count of every program exactly (${nine.map(p=>f(R(p,C[0],0).cycles)).slice(0,3).join(", ")} …). With them on, every program still writes the saved output, every word, at both memory speeds. The unit tests still pass. You can rerun all of it below, or with <code>python3 programs/beyond.py</code>.`;
+ const st=R("cancer",C[0],0);
+ $("#slow").innerHTML=`Take the tumour classifier on tiny-gpu: ${f(st.cycles)} clocks, ${f(st.instr)} instructions issued by each core's warp, and the ALUs busy ${util(st).toFixed(1)}% of the time. One core runs one block; while it fetches the next instruction (${f(st.fetches)} trips to program memory) or waits on a load, nothing else can use its ALUs. When memory is 10 clocks away the same program takes ${f(R("cancer",C[0],10).cycles)} clocks and the ALUs are busy ${util(R("cancer",C[0],10)).toFixed(1)}%. The arithmetic is not the bottleneck; keeping it fed is.`;
+ const ex1=()=>{$("#ex1").innerHTML=`<table><tr><th>Program</th>${C.map(c=>`<th>${c}</th>`).join("")}<th>speed-up</th></tr>${nine.concat("mandelbrot, with if").map(p=>{const b=R(p,C[0]);return `<tr><td>${title(p)}<div style="color:var(--mute);font-size:12px">${f(B.programs[p].threads)} threads · ${B.programs[p].instructions} instructions</div></td>${C.map((c,i)=>{const r=R(p,c),w=r.cycles/b.cycles*100;return `<td><div class="bar" title="${f(r.cycles)} clocks"><i class="${i?"":"a"}" style="width:${Math.max(2,w*.6)}px"></i><span class="${r.ok?"":"bad"}">${r.ok?Math.round(w)+"%":"wrong"}</span></div></td>`}).join("")}<td class="n">${R(p,last).ok&&b.ok?x(b.cycles/R(p,last).cycles):"–"}</td></tr>`}).join("")}</table>`};
+ ex1();$("#lat").onclick=e=>{const b=e.target.closest("button");if(!b)return;lat=+b.dataset.l;$("#lat").querySelectorAll("button").forEach(q=>q.classList.toggle("on",q===b));ex1()};
+ const step=(a,b,l)=>med(nine.map(p=>R(p,a,l).cycles/R(p,b,l).cycles));
+ const fe=p=>[R(p,C[0],0).fetches,R(p,C[1],0).fetches], e32=R("edges","32-line cache",0), e0=R("edges",C[0],0);
+ const wrongIf=mi[C[0]+"|0"], bf=R("mandelbrot",last,0).cycles, bi=mi[last+"|0"].cycles;
+ $("#finds").innerHTML=[
+  ["Instruction cache<br><small>64 lines per core</small>",`Median ${x(step(C[0],C[1],0))} faster when memory answers at once, ${x(step(C[0],C[1],10))} when it is 10 clocks away. Every block runs the same few dozen instructions, so after the first block almost every fetch is answered next to the core: the CRISPR off-target search goes from ${f(fe("crispr")[0])} trips to program memory to ${f(fe("crispr")[1])}. Size matters: with 32 lines, edge detection's ${B.programs.edges.instructions}-instruction loop no longer fits, every fetch still misses, and each miss now passes through the cache: ${f(e0.cycles)} → ${f(e32.cycles)} clocks, ${Math.round((e32.cycles/e0.cycles-1)*100)}% <i>slower</i> than no cache.`],
+  ["Divergence<br><small>a PC per thread</small>",`No change on the nine programs, by design: they were written without real branches, because on tiny-gpu every thread follows thread 0. Write Mandelbrot the natural way, stopping each pixel when it escapes, and tiny-gpu gets <span class="bad">${f(wrongIf.wrong)} of ${f(wrongIf.words)}</span> output words wrong. With divergence it is <span class="ok">correct</span>, and with 4 warps it finishes in ${f(bi)} clocks against ${f(bf)} for the branch-free version: ${x(bf/bi)} faster, because escaped pixels stop working.`],
+  ["Warps<br><small>4 per core, sharing its ALUs</small>",`The biggest lever: median ${x(step(C[2],C[3],0))} from 2 warps and ${x(step(C[2],last,0))} from 4. While one warp fetches or waits, another executes. Two limits show up. XTEA launches only ${B.programs.xtea.threads} threads, two blocks for two cores, so extra warps have nothing to run: ${f(R("xtea",C[2],0).cycles)} clocks either way. And when memory is 10 clocks away, load-heavy programs run out of memory channels: digits gains ${x(R("digits",C[2],10).cycles/R("digits",C[3],10).cycles)} from 2 warps but only ${x(R("digits",C[3],10).cycles/R("digits",last,10).cycles)} more from 4.`]
+ ].map(([h,p])=>`<h3>${h}</h3><p>${p}</p>`).join("");
+ $("#ex2").innerHTML=`<table><tr><th>Program</th>${C.map(c=>`<th>${c}</th>`).join("")}</tr>${nine.map(p=>`<tr><td>${title(p)}</td>${C.map((c,i)=>{const u=util(R(p,c,0));return `<td><div class="bar"><i class="${i?"":"a"}" style="width:${u*2.4}px"></i>${u.toFixed(0)}%</div></td>`}).join("")}</tr>`).join("")}</table><div class="src">Memory answers at once.</div>`;
+ $("#limits").innerHTML=[
+  "Clock counts come from simulating the SystemVerilog with Verilator, which matched Icarus Verilog on every output word and clock count of tiny-gpu's design. The extended configurations were run on Verilator only.",
+  "“Memory answers at once” is the bench the saved runs use (the GPU's own handshakes still take clocks). “10 clocks away” adds 10 clocks to every memory answer, closer to a real chip.",
+  "Pipelining, the fourth change in <a href=\"../../../build-a-gpu/\">Keep the ALUs Busy</a>, is not in the SystemVerilog yet. Its numbers there come from a cycle-level model, not from this hardware.",
+  "Area is not measured. Each warp adds a full set of registers, PCs, LSUs and a fetcher; the ALUs are shared. The cache adds 64 lines of 16 bits plus tags.",
+  "The warp scheduler is simple round-robin, and a cache miss blocks the core's other fetches until it returns. Both leave clocks on the table."
+ ].map(l=>`<li>${l}</li>`).join("");
+ // live
+ const progs=nine.map(p=>[p,title(p),I.programs.find(q=>q.id===p).launches]).concat([["mandelbrot, with if","Mandelbrot, written with a real if",["runs/mandelbrot-if/launch01"]]]);
+ $("#pick").innerHTML=progs.map(([p,t],i)=>`<option value="${i}">${t}</option>`).join("");
+ $("#go").onclick=async()=>{
+  const [p,t,launches]=progs[+$("#pick").value]; $("#go").disabled=true;
+  const row=(g,label,want)=>new Promise(res=>{const w=new Worker("worker.js"),t0=performance.now();
+   w.onmessage=e=>{const d=e.data;$("#"+g).innerHTML=`<b>${label}</b>: ${d.status==="done"?`${f(d.clocks)} clocks · ${d.match?'<span class="ok">output identical</span>':`<span class="bad">${f(d.wrong)} words wrong</span>`} · ${d.clocks===want?"same clock count as Exhibit 1":"Exhibit 1 says "+f(want)} · ${((performance.now()-t0)/1000).toFixed(1)} s in this tab`:d.status==="error"?d.error:d.status+"…"}`;
+    if(d.status==="done"||d.status==="error"){w.terminate();res(d)}};
+   w.postMessage({id:p,launches,gpu:g,trace:false})});
+  $("#out").innerHTML=`<div id="gpu"></div><div id="gpu-beyond"></div><div id="sp" style="margin-top:8px"></div>`;
+  const [a,b]=await Promise.all([row("gpu","tiny-gpu",B.programs[p].runs[C[0]+"|0"].cycles),row("gpu-beyond","+ cache, divergence, 4 warps",B.programs[p].runs[last+"|0"].cycles)]);
+  if(a.clocks&&b.clocks)$("#sp").innerHTML=`<b>${x(a.clocks/b.clocks)} fewer clocks</b>${a.match?"":" — and only one of them gave the right answer"}.`;
+  $("#go").disabled=false};
+})();
+</script></body></html>
