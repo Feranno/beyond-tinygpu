@@ -50,7 +50,7 @@ def build(rtl, out, **params):
     """Compile the bench. WARPS, ICL (instruction cache lines) and DIV switch on the
     beyond-tiny-gpu changes, which only solutions/rtl has (sm.sv)."""
     rtl = Path(rtl); beyond = (rtl / "sm.sv").exists()
-    ext = beyond and (params.get("WARPS", 1) > 1 or params.get("ICL", 0) > 0 or params.get("DIV", 0))
+    ext = beyond and (params.get("WARPS", 1) > 1 or params.get("ICL", 0) > 0 or params.get("DIV", 0) or params.get("PIPE", 0))
     mods = [m for m in MODS if beyond or m not in ("icache", "sm")]
     subprocess.run(["iverilog", "-g2012", "-s", "tb", "-o", str(out)] + (["-DBEYOND"] if beyond else []) + (["-DEXTENDED"] if ext else [])
                    + [f"-Ptb.{k}={v}" for k, v in params.items()]

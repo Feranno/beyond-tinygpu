@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>One generation of Life, clock by clock</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--ink:#1d1d1f;--mute:#6e6e73;--line:#e3e3e6;--bg:#fff;--code:ui-monospace,Menlo,monospace;
+ --F:#e8a33d;--D:#9b7fd1;--R:#6aa6d9;--W:#d9d9de;--Q:#f1c6c0;--X:#2f9e5b;--U:#8fc9a5;--I:#f4f4f6;--dot:#fafafa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:36px 24px 80px}
+.kicker{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:30px;line-height:1.2;margin:6px 0 10px;font-weight:650}
+h2{font-size:19px;margin:34px 0 6px}
+p{margin:0 0 10px;max-width:760px}.mute{color:var(--mute)}code{font-family:var(--code);font-size:.9em}
+.grids{display:flex;gap:28px;align-items:flex-end;flex-wrap:wrap;margin:14px 0 4px}
+.grids figure{margin:0}.grids figcaption{font-size:13px;color:var(--mute);margin-top:4px}
+canvas.g{width:192px;height:192px;image-rendering:pixelated;border:1px solid var(--line)}
+table.ladder{border-collapse:collapse;width:100%;margin:10px 0}
+.ladder td,.ladder th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:14px;vertical-align:middle}
+.ladder th{font-weight:500;color:var(--mute);font-size:12.5px}
+.ladder td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{display:flex;height:16px;min-width:2px}.bar span{height:100%}
+.ok{color:#1f8a4c}.bad{color:#c0392b}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin:8px 0 14px}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-1px;border:1px solid rgba(0,0,0,.08)}
+.ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 12px;font-size:14px}
+.ctl input[type=range]{flex:1;min-width:220px}
+button{font:inherit;font-size:13px;background:#fff;border:1px solid var(--line);padding:3px 10px;border-radius:5px;cursor:pointer}
+.tl{margin:0 0 18px}.tl .h{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:3px}
+.tl .h b{font-weight:600}.row{display:flex;align-items:center;gap:8px;margin:1px 0}
+.row .lab{width:62px;font-size:11.5px;color:var(--mute);text-align:right;flex:none}
+.cells{display:grid;flex:1;gap:1px}.cells span{height:15px;font:9px/15px var(--code);text-align:center;color:rgba(0,0,0,.55)}
+.cells.alu span{height:7px}
+pre{font-family:var(--code);font-size:12px;background:#f6f6f8;padding:10px 12px;overflow:auto;max-height:360px}
+ul{padding-left:20px;max-width:760px}li{margin:5px 0}
+</style></head><body><main>
+<div class="kicker">beyond-tinygpu · end result</div>
+<h1>One generation of Life, clock by clock</h1>
+<p id="lede"></p>
+
+<div class="grids">
+ <figure><canvas class="g" id="g0" width="32" height="32"></canvas><figcaption>Before: a glider, a blinker and an R-pentomino</figcaption></figure>
+ <figure><canvas class="g" id="g1" width="32" height="32"></canvas><figcaption>After one generation, as every GPU below computed it</figcaption></figure>
+</div>
+
+<h2>Four GPUs, same program, same answer</h2>
+<p class="mute">Each row adds one change to the row above. Clocks are for the whole grid (1,024 threads on 2 cores). The bar shows where core 0's clocks went.</p>
+<table class="ladder"><thead><tr><th>GPU</th><th style="text-align:right">clocks</th><th style="text-align:right">vs tiny-gpu</th><th style="text-align:right">ALUs busy</th><th style="width:38%">core 0's clocks, by stage</th><th>grid</th></tr></thead><tbody id="ladder"></tbody></table>
+<div class="legend" id="legend"></div>
+
+<h2>Watch the same clocks on each GPU</h2>
+<p class="mute">Each square is one clock of core 0. A row per warp; the thin strip under it is 1 when the ALUs did arithmetic. Drag the slider, or use ← → (hold Shift for 50).</p>
+<div class="ctl"><button id="prev">◀</button><input type="range" id="pos" min="0" value="1000"><button id="next">▶</button><span id="where" class="mute"></span></div>
+<div id="tls"></div>
+
+<h2>What each change does</h2>
+<ul id="what"></ul>
+
+<h2>The program every thread runs</h2>
+<p class="mute">One thread per cell. Eight neighbour loads, a sum, then the rule as a table lookup, so there are no branches. 48 instructions.</p>
+<pre id="prog"></pre>
+
+<h2>Method and limits</h2>
+<ul>
+<li>Every GPU is <code>solutions/rtl</code> with switches set (<code>ICACHE_LINES=64</code>, <code>PIPELINE</code>, <code>WARPS=4</code>), simulated with Verilator. Memory answers at once.</li>
+<li>Each output grid is compared cell by cell with a Python model of the rule (<code>programs/life/life.py</code>).</li>
+<li>The timelines are recorded runs, not simulated live in this tab. Rerun them with <code>python3 programs/life/life.py</code>.</li>
+<li>Pipelining here means one thing: while an instruction waits and executes, the warp fetches the next one. Decode, request and update still take a clock each.</li>
+<li>One program on one grid size. The cache and pipelining gains depend on the loop fitting in 64 lines; this kernel is 48 instructions.</li>
+</ul>
+</main>
+<script>
+const C={F:"Fetch",D:"Decode",R:"Request operands",W:"Wait for memory",Q:"Queued for the ALUs",X:"Execute",U:"Update",I:"Idle",".":"Done, waiting for a block"};
+const ORDER="FDRWQXUI.";
+const col=k=>getComputedStyle(document.documentElement).getPropertyValue("--"+(k=="."?"dot":k)).trim();
+const f=n=>n.toLocaleString(),$=s=>document.querySelector(s);
+const WIN=100;
+let L;
+function grid(id,g){const c=$(id).getContext("2d");c.fillStyle="#fff";c.fillRect(0,0,32,32);c.fillStyle="#1d1d1f";
+ g.forEach((r,y)=>r.forEach((v,x)=>v&&c.fillRect(x,y,1,1)))}
+function count(s){const o={};for(const ch of s)o[ch]=(o[ch]||0)+1;return o}
+function ladder(){const b=L.configs[0].clocks;
+ $("#ladder").innerHTML=L.configs.map(c=>{
+  const all=c.warps.join(""),n=count(all),tot=all.length,busy=c.alu.split("").filter(x=>x=="1").length/c.alu.length;
+  const bar=ORDER.split("").filter(k=>n[k]).map(k=>`<span title="${C[k]}: ${f(n[k])} warp-clocks" style="width:${n[k]/tot*100*c.clocks/b}%;background:${col(k)}"></span>`).join("");
+  return`<tr><td>${c.name}</td><td class="n">${f(c.clocks)}</td><td class="n">${(b/c.clocks).toFixed(1)}×</td><td class="n">${Math.round(busy*100)}%</td>
+  <td><div class="bar">${bar}</div></td><td class="${c.wrong?"bad":"ok"}">${c.wrong?c.wrong+" cells wrong":"identical"}</td></tr>`}).join("");
+ $("#legend").innerHTML=ORDER.split("").map(k=>`<span><i style="background:${col(k)}"></i>${C[k]}</span>`).join("")}
+function timelines(){const p=+$("#pos").value;
+ $("#where").textContent=`clocks ${f(p)}–${f(p+WIN-1)}`;
+ $("#tls").innerHTML=L.configs.map(c=>{
+  const done=c.warps.reduce((a,w)=>a+[...w.slice(p,p+WIN)].filter(x=>x=="U").length,0);
+  const math=[...c.alu.slice(p,p+WIN)].filter(x=>x=="1").length;
+  const cells=s=>{let h="";for(let i=0;i<WIN;i++){const k=s[p+i];h+=k?`<span style="background:${col(k)}">${"FDRX".includes(k)?k:""}</span>`:`<span></span>`}return h};
+  const alu=()=>{let h="";for(let i=0;i<WIN;i++)h+=`<span style="background:${c.alu[p+i]=="1"?col("X"):"#f1f1f3"}"></span>`;return h};
+  const gtc=`grid-template-columns:repeat(${WIN},1fr)`;
+  return`<div class="tl"><div class="h"><b>${c.name}</b><span class="mute">${p>=c.clocks?"finished at clock "+f(c.clocks):`${done} instruction${done==1?"":"s"} finished · ALUs did arithmetic on ${math} of ${WIN} clocks`}</span></div>
+  ${c.warps.map((w,i)=>`<div class="row"><span class="lab">${c.warps.length>1?"warp "+i:"core 0"}</span><div class="cells" style="${gtc}">${cells(w)}</div></div>`).join("")}
+  <div class="row"><span class="lab">ALUs</span><div class="cells alu" style="${gtc}">${alu()}</div></div></div>`}).join("")}
+function go(d){const r=$("#pos");r.value=Math.max(0,Math.min(+r.max,+r.value+d));timelines()}
+(async()=>{L=await (await fetch("life.json")).json();
+ const [a,,p,w]=L.configs,b=L.configs[0];
+ $("#lede").textContent=`Conway's Game of Life on a 32 × 32 grid, one thread per cell, run on the GPU from One step and on three versions of it: with an instruction cache, then pipelining, then 4 warps. All four write the same next generation, cell for cell. The last one finishes in ${f(w.clocks)} clocks instead of ${f(b.clocks)}, ${(b.clocks/w.clocks).toFixed(1)}× fewer, with the same 8 ALUs.`;
+ grid("#g0",L.start);grid("#g1",L.want);ladder();
+ const fc=c=>count(c.warps.join("")).F||0,c1=L.configs[1];
+ $("#what").innerHTML=[
+  `<b>Instruction cache</b> (${f(b.clocks)} → ${f(c1.clocks)} clocks). Every block runs the same 48 instructions, so after core 0's first block each fetch is answered by the cache instead of program memory. A fetch still takes 4 clocks: the fetcher asks, the cache answers, the fetcher hands it on.`,
+  `<b>Pipelining</b> (${f(c1.clocks)} → ${f(p.clocks)} clocks). While an instruction requests, waits and executes, the warp already fetches the next one. Core 0 spends ${f(fc(c1))} clocks fetching without it and ${f(fc(p))} with it; most instructions go from Update straight to Decode.`,
+  `<b>4 warps</b> (${f(p.clocks)} → ${f(w.clocks)} clocks). Four blocks share core 0's 4 ALUs. While one warp waits for its loads, another executes. The ALUs go from ${Math.round(count(p.alu)["1"]/p.alu.length*100)}% to ${Math.round(count(w.alu)["1"]/w.alu.length*100)}% busy. Queued (pink) clocks are warps ready to execute but waiting their turn for the ALUs: the next bottleneck.`
+ ].map(x=>`<li>${x}</li>`).join("");
+ $("#prog").textContent=L.program;
+ $("#pos").max=Math.max(...L.configs.map(c=>c.clocks))-WIN;$("#pos").value=1000;timelines();
+ $("#pos").oninput=timelines;$("#prev").onclick=()=>go(-1);$("#next").onclick=()=>go(1);
+ addEventListener("keydown",e=>{if(e.key=="ArrowRight")go(e.shiftKey?50:1);if(e.key=="ArrowLeft")go(e.shiftKey?-50:-1)});
+})();
+</script></body></html>

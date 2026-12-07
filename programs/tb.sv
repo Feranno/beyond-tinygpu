@@ -11,7 +11,7 @@
 `endif
 module tb;
   import gpu_pkg::*;
-  parameter int CORES = 2, LANES = 4, DW = 32, AW = 16, DCH = 4, PCH = 1, LAT = 0, WARPS = 1, ICL = 0, DIV = 0;
+  parameter int CORES = 2, LANES = 4, DW = 32, AW = 16, DCH = 4, PCH = 1, LAT = 0, WARPS = 1, ICL = 0, DIV = 0, PIPE = 0;
   localparam int DEPTH = 1 << AW;
   logic clk = 0, reset = 1, start = 0, done, dcr_we = 0;
   logic [DW-1:0] dcr_data = 0;
@@ -26,7 +26,7 @@ module tb;
   gpu #(.NUM_CORES(CORES), .THREADS_PER_BLOCK(LANES), .DATA_BITS(DW), .DATA_ADDR_BITS(AW),
         .DATA_CHANNELS(DCH), .PROGRAM_CHANNELS(PCH)
 `ifdef BEYOND
-        , .WARPS(WARPS), .ICACHE_LINES(ICL), .DIVERGE(DIV)
+        , .WARPS(WARPS), .ICACHE_LINES(ICL), .DIVERGE(DIV), .PIPELINE(PIPE)
 `endif
         ) dut (
     .clk, .reset, .start, .done, .dcr_write_enable(dcr_we), .dcr_write_data(dcr_data),
@@ -85,8 +85,28 @@ module tb;
     $fwrite(tf, "\n");
   end
 
+  // Stages: every clock, what core 0's warps are doing (+stages=FILE). One line per clock: a letter
+  // per warp (I idle, F fetch, D decode, R request, W wait for memory, Q queued for the ALUs,
+  // X execute, U update, . done), then 1 if core 0's ALUs did arithmetic that clock.
+  int sf = 0;
+  function automatic byte stage_letter(core_state_t s, logic queued);
+    case (s)
+      CORE_IDLE: return "I";  CORE_FETCH: return "F";  CORE_DECODE: return "D";  CORE_REQUEST: return "R";
+      CORE_WAIT: return queued ? "Q" : "W";  CORE_EXECUTE: return "X";  CORE_UPDATE: return "U";  default: return ".";
+    endcase
+  endfunction
+  always @(negedge clk) if (sf != 0 && start && !done) begin
+`ifdef EXTENDED
+    for (int w = 0; w < WARPS; w++) $fwrite(sf, "%c", stage_letter(`CORE(0).warp_state[w], `CORE(0).want_exec[w]));
+    $fwrite(sf, "%0d\n", `CORE(0).x_any && `CORE(0).x_math);
+`else
+    $fwrite(sf, "%c%0d\n", stage_letter(`CORE(0).core_state, 1'b0),
+      `CORE(0).core_state == CORE_EXECUTE && `CORE(0).instruction[15:12] >= 2 && `CORE(0).instruction[15:12] <= 6);
+`endif
+  end
+
   initial begin
-    string p, d, o, tn;
+    string p, d, o, tn, sn;
     for (int i = 0; i < DEPTH; i++) dmem[i] = 0;
     for (int i = 0; i < 256; i++) pmem[i] = 16'hF000;
     for (int c = 0; c < PCH; c++) pcnt[c] = LAT;
@@ -96,6 +116,7 @@ module tb;
     void'($value$plusargs("threads=%d", threads)); void'($value$plusargs("max=%d", maxcyc));
     void'($value$plusargs("steps=%d", steps));
     if ($value$plusargs("trace=%s", tn)) tf = $fopen(tn, "w");
+    if ($value$plusargs("stages=%s", sn)) sf = $fopen(sn, "w");
     $readmemh(p, pmem); $readmemh(d, dmem);
     repeat (2) @(negedge clk);
     reset = 0; dcr_we = 1; dcr_data = threads;
@@ -105,6 +126,7 @@ module tb;
     $display("RESULT done=%0d cycles=%0d instr=%0d laneinstr=%0d loads=%0d stores=%0d idle=%0d fetch=%0d decode=%0d request=%0d wait=%0d execute=%0d update=%0d coredone=%0d mathops=%0d fetches=%0d",
       done, cyc, instr, laneinstr, loads, stores, st[0], st[1], st[2], st[3], st[4], st[5], st[6], st[7], mathops, fetches);
     if (tf != 0) $fclose(tf);
+    if (sf != 0) $fclose(sf);
     $writememh(o, dmem);
     $finish;
   end

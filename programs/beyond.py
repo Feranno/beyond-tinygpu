@@ -26,7 +26,7 @@ FIELDS = "cycles instr loads stores fetch wait execute mathops fetches".split()
 
 def build(params, out):
     obj = Path(tempfile.mkdtemp())
-    ext = params.get("WARPS", 1) > 1 or params.get("ICL", 0) or params.get("DIV", 0)
+    ext = params.get("WARPS", 1) > 1 or params.get("ICL", 0) or params.get("DIV", 0) or params.get("PIPE", 0)
     r_ = subprocess.run(["verilator", "--binary", "--timing", "-O3", "-Wno-fatal", "-Wno-lint", "-Wno-style", "--top-module", "tb",
                     "-DBEYOND"] + (["-DEXTENDED"] if ext else []) + ["-GDW=32", "-GAW=16"] + [f"-G{k}={v}" for k, v in params.items()]
                    + ["-Mdir", str(obj), "-j", "8"] + [str(RTL / f"{m}.sv") for m in sim.MODS] + [str(sim.HERE / "tb.sv")],

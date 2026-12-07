@@ -44,7 +44,7 @@ code{font-family:var(--code);font-size:.88em;background:#efede7;padding:1px 4px}
 <div class="ex"><div class="t">Exhibit 2 · How often the ALUs do arithmetic</div>
 <div class="s">ALU operations performed ÷ (clocks × 8 ALUs). The work is the same in every column; only the waiting changes.</div><div id="ex2"></div></div>
 
-<h2>Run it yourself</h2>
+<h2 id="run">Run it yourself</h2>
 <p>Both GPUs are compiled from the SystemVerilog to WebAssembly and simulate every clock in this tab. Pick a program; each GPU runs it, checks every output word against the saved run, and reports its clock count. The counts should equal Exhibit 1's first and last columns (memory answers at once).</p>
 <div class="live"><select id="pick"></select> <button id="go">Run on both GPUs</button><div id="out" style="margin-top:12px"></div></div>
 
@@ -90,7 +90,7 @@ const R=(p,c,l=lat)=>B.programs[p].runs[c+"|"+l];
  $("#limits").innerHTML=[
   "Clock counts come from simulating the SystemVerilog with Verilator, which matched Icarus Verilog on every output word and clock count of tiny-gpu's design. The extended configurations were run on Verilator only.",
   "“Memory answers at once” is the bench the saved runs use (the GPU's own handshakes still take clocks). “10 clocks away” adds 10 clocks to every memory answer. Real GPU memory is further away still [NEEDS EVIDENCE: a latency figure and source].",
-  "Pipelining, the fourth change in <a href=\"../../../build-a-gpu/\">Keep the ALUs Busy</a>, is not in the SystemVerilog yet. Its numbers there come from a cycle-level model, not from this hardware.",
+  "Pipelining, the fourth change in <a href=\"../../../build-a-gpu/\">Keep the ALUs Busy</a>, is now in the SystemVerilog (the <code>PIPELINE</code> switch) but not in these runs. It is measured on <a href=\"../life/\">one generation of Life</a>.",
   "Area is not measured. Each warp adds a full set of registers, PCs, LSUs and a fetcher; the ALUs are shared. The cache adds 64 lines of 16 bits plus tags.",
   "The warp scheduler is round-robin, and a cache miss blocks the core's other fetches until it returns. A smarter scheduler or a non-blocking cache should save more clocks [NEEDS EVIDENCE: not measured]."
  ].map(l=>`<li>${l}</li>`).join("");
@@ -107,5 +107,6 @@ const R=(p,c,l=lat)=>B.programs[p].runs[c+"|"+l];
   const [a,b]=await Promise.all([row("gpu","tiny-gpu",B.programs[p].runs[C[0]+"|0"].cycles),row("gpu-beyond","+ cache, divergence, 4 warps",B.programs[p].runs[last+"|0"].cycles)]);
   if(a.clocks&&b.clocks)$("#sp").innerHTML=`<b>${x(a.clocks/b.clocks)} fewer clocks</b>.${a.match?"":" Only the extended GPU's output is correct."}`;
   $("#go").disabled=false};
+ if(location.hash)document.querySelector(location.hash)?.scrollIntoView();
 })();
 </script></body></html>
