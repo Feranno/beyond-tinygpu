@@ -50,8 +50,9 @@ function lesson(m,groups){const done=m.done||[];
  <div class="end"><div class="lbl">By the end of this module</div><div class="big">${m.end}</div>${m.endfig||""}</div>
  <h4>The problem</h4><p>${m.problem}</p>
  <h4>The idea</h4>${m.idea.map(p=>`<p>${p}</p>`).join("")}
- ${m.examples.map((e,i)=>`<div class="ex"><div class="lbl">Worked example ${i+1}: ${e[0]}</div>${e[1]}</div>`).join("")}
- <div class="two"><div class="box"><div class="lbl">New words</div><p style="margin:0">${m.words.join(" · ")}</p></div>
- <div class="box"><div class="lbl">What you need at this step</div><ul>${m.need.map(s=>`<li>${s}</li>`).join("")}</ul></div></div>
- <div class="mis"><div class="lbl">If it goes wrong</div><ul>${m.mistakes.map(([a,b])=>`<li><b>${a}</b> ${b}</li>`).join("")}</ul></div>
+ ${m.try?`<div class="try"><div class="lbl">Your turn</div><ol>${m.try.steps.map(s=>`<li>${s}</li>`).join("")}</ol><div class="lbl">Passing looks like this</div><pre>${m.try.pass}</pre></div>`:""}
+ ${(m.examples||[]).map((e,i)=>`<div class="ex"><div class="lbl">Worked example ${i+1}: ${e[0]}</div>${e[1]}</div>`).join("")}
+ ${m.try?"":`<div class="two"><div class="box"><div class="lbl">New words</div><p style="margin:0">${m.words.join(" · ")}</p></div>
+ <div class="box"><div class="lbl">What you need at this step</div><ul>${m.need.map(s=>`<li>${s}</li>`).join("")}</ul></div></div>`}
+ ${m.mistakes?`<div class="mis"><div class="lbl">If it goes wrong</div><ul>${m.mistakes.map(([a,b])=>`<li><b>${a}</b> ${b}</li>`).join("")}</ul></div>`:""}
  </section>`}

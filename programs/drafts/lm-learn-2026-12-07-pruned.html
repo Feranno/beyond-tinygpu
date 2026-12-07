@@ -1,0 +1,71 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>A language model on the One step GPU</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../story.css?v=8">
+</head><body><main>
+<nav class="mode" aria-label="Reading mode"><a href="learn.html" class=on aria-current=page>Teaching</a><a href="./">Reviewer</a></nav>
+<div class="kicker">beyond-tinygpu · end result</div>
+<h1>A language model on the One step GPU</h1>
+
+<div class="end"><div class="lbl">End state</div><div class="words" id="words"></div><p class="mute small" id="wordsnote" style="margin:0"></p></div>
+
+<section class="eli" id="plain">
+<h2>In plain English</h2>
+<p>A tiny program makes up words one letter at a time, on the GPU you are building in One step. For each letter it looks at the last three, works out the odds of every possible next letter, and draws one, favouring the likely ones. It stops when it draws “end of word”.</p>
+<p>The odds come from about 3,600 numbers a laptop learned from 150,000 English words. The GPU only does the arithmetic: <span id="macs"></span> multiply-adds per letter.</p>
+<p>The first version of the GPU takes <b id="b0"></b> clock ticks per letter, and does math on only <span id="math"></span> of them. Most of the time goes to fetching the next instruction. Three changes to the chip (a cache, pipelining and warps) bring it down to <b id="b3"></b>, with exactly the same words. Every number is checked against Python. The chip is simulated, not built.</p>
+</section>
+
+<h3>The whole system</h3>
+<div class="fig" id="arch"></div>
+
+<div id="mods"></div>
+
+<section>
+<h2>After module 1</h2>
+<p class="mute">Each module is written once the one before it passes.</p>
+<ol class="toc" id="next"></ol>
+<p class="small mute">The measured runs, the assembly and the limits are on the <a href="./">Reviewer</a> page.</p>
+</section>
+</main>
+<script src="../story.js?v=8"></script>
+<script>
+const GROUPS=[["model",["letters","embedding","hidden layer","scores","pick"]],["GPU",["threads","bottleneck"]],["design",["cache","pipelining","warps"]],["vision",["matrix unit","transformer"]]];
+function archLM(){const W=940,H=300;let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,system-ui,sans-serif">${DEFS}`;
+ s+=`<rect x="10" y="10" width="200" height="280" rx="8" fill="#f6f6f8"/><text x="110" y="32" text-anchor="middle" font-size="12.5" fill="#6e6e73">Python, once per letter</text>`;
+ s+=box(30,48,160,44,"write 3 letters","into GPU memory");s+=box(30,138,160,44,"read 27 scores","from GPU memory");s+=box(30,228,160,44,"draw a letter","module 3");
+ s+=arrow(110,182,110,226,"");s+=`<path d="M190,250 C232,250 232,70 192,70" fill="none" stroke="#8a8a90" stroke-width="1.4" marker-end="url(#ah)"/>`;
+ s+=`<rect x="250" y="10" width="680" height="280" rx="8" fill="none" stroke="#c9c9ce"/><text x="590" y="32" text-anchor="middle" font-size="12.5" fill="#6e6e73">the GPU, written in SystemVerilog: 2 cores × 4 warps, sharing 4 ALUs per core</text>`;
+ s+=box(272,50,200,56,"hidden.asm","modules 1–2 · 64 threads","#eef4fd","#2f6fd6");s+=box(272,196,200,56,"scores.asm","module 3 · 27 threads","#eef4fd","#2f6fd6");
+ s+=arrow(190,70,270,78,"");s+=arrow(372,106,372,194,"64 numbers");s+=arrow(272,224,192,160,"");
+ for(let c=0;c<2;c++){const x0=505+c*210;s+=`<rect x="${x0}" y="50" width="196" height="225" rx="6" fill="#fff" stroke="#c9c9ce"/><text x="${x0+98}" y="70" text-anchor="middle" font-size="13" font-weight="600">core ${c}</text>`;
+  s+=box(x0+8,80,180,34,"instruction cache","module 6","#fdf3e3","#e8a33d");
+  for(let w=0;w<4;w++)s+=`<rect x="${x0+8+w*45}" y="124" width="41" height="70" rx="4" fill="#f6f6f8" stroke="#d9d9de"/><text x="${x0+28+w*45}" y="141" text-anchor="middle" font-size="11">warp ${w}</text><text x="${x0+28+w*45}" y="158" text-anchor="middle" font-size="9.5" fill="#6e6e73">regs · PC</text><text x="${x0+28+w*45}" y="174" text-anchor="middle" font-size="9.5" fill="#e8a33d">prefetch</text>`;
+  s+=`<text x="${x0+98}" y="208" text-anchor="middle" font-size="10.5" fill="#6e6e73">module 7 (prefetch), module 8 (warps)</text>`;
+  s+=box(x0+8,218,180,40,"4 ALUs, shared","one warp per clock","#e9f5ee","#2f9e5b")}
+ return s+"</svg>"}
+(async()=>{
+const L=await (await fetch("lm.json",{cache:"no-cache"})).json(), C=L.configs, b=C[0], c1=C[1], p=C[2], w=C[3], E=L.ex;
+const stb=merge(b.record);
+$("#words").innerHTML=b.words.map((s,i)=>`<span class="${L.in_dictionary[i]?"real":""}">${s}</span>`).join("");
+$("#arch").innerHTML=archLM();
+$("#wordsnote").textContent=`12 words, ${b.letters} letters, generated on the GPU. ${L.in_dictionary.filter(Boolean).length} of them are dictionary words (underlined); the rest are made up but word-like. All four versions of the GPU produce exactly these words, and every intermediate number matches Python.`;
+const mods=[
+{n:1,title:"Letters become numbers",map:["letters","embedding"],
+ end:`You can find any letter's 8 numbers in GPU memory, so “far” becomes 24 numbers the GPU can multiply.`,
+ problem:"The model's input is three letters, like “far”, but the GPU can only multiply numbers. Each letter has to be swapped for its row of numbers in a table in memory. Where does each letter's row start?",
+ idea:["Each of the 27 symbols has a number, its <b>index</b>: · (start or end of a word) is 0, a is 1, z is 26. Each also has a row of 8 learned numbers, its <b>embedding</b>. The rows sit one after another in memory, starting at word 512."],
+ try:{steps:["Open <code>programs/ex/address.py</code>.","Before writing code, put your guess for where “f”'s row starts in <code>guess_f</code>.","Fill in <code>index()</code> and <code>address()</code>.",
+  "Run <code>python3 programs/ex/check.py address</code>. If it fails, the message says what went wrong."],
+  pass:`PASS  every letter's row starts where the GPU expects it.
+
+  The context "far" loads these 24 numbers, the input to the next exercise:
+    f  address ???:  [${E.E_rows[0].join(", ")}]
+    a  address ???:  [${E.E_rows[1].join(", ")}]
+    r  address ???:  [${E.E_rows[2].join(", ")}]`}}];
+$("#mods").innerHTML=mods.map(m=>lesson(m,GROUPS)).join("");
+$("#b0").textContent=f(b.clocks_per_letter);$("#b3").textContent=f(w.clocks_per_letter);
+$("#math").textContent=pct(stb.alu/stb.clocks);$("#macs").textContent=f(L.macs);
+$("#next").innerHTML=["One hidden unit: multiply, add, squash", "27 scores become one letter", "Onto the GPU: threads, blocks, two launches", "Find the bottleneck", "Fix 1: an instruction cache", "Fix 2: pipelining (fetch while you work)", "Fix 3: four warps share the ALUs", "Next: faster warps, a matrix unit, a transformer"].map((t,i)=>`<li><span class="k">${i+2}</span><span>${t}</span></li>`).join("");
+})();
+</script></body></html>

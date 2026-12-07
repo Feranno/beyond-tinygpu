@@ -1,12 +1,34 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <title>Real-time threshold-crossing detection and velocity decoding on a custom SIMT core</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="../story.css?v=6">
+<link rel="stylesheet" href="../story.css?v=8">
 </head><body><main class="doc">
-<nav class="mode" aria-label="Reading mode"><a href="learn.html">Teaching</a><a href="./" class=on aria-current=page>Reviewer</a></nav>
 <div class="kicker">beyond-tinygpu · neural engineering / intracortical BCI</div>
 <h1>Real-time threshold-crossing detection and linear velocity decoding on a custom SIMT core</h1>
 <div class="aud">For intracortical BCI and neural-interface hardware engineers. Synthetic data (stated below). Cycle counts are cycle-exact RTL simulation (Verilator); every count and velocity is bit-exact against a Python integer reference.</div>
+<section class="eli" id="plain">
+<h2>The whole thing in plain English</h2>
+<h4>What it is</h4>
+<p>Some people who are paralyzed can move a computer cursor just by thinking about moving their arm. A small sensor implanted in their brain picks up the signals, and a computer turns them into cursor movement. This page asks: <b>could the GPU you are building in One step do the computer part, fast enough?</b></p>
+<h4>How it works</h4>
+<ol>
+<li><b>Listen.</b> The sensor has 96 tiny wires in the part of the brain that moves the arm. Each wire hears the electrical crackle of the brain cells near it, 30,000 times a second.</li>
+<li><b>Count.</b> When a brain cell fires, the signal makes a quick, sharp dip. That dip is a spike. Every 20 milliseconds (50 times a second) the GPU counts the spikes on each wire.</li>
+<li><b>Read the pattern.</b> Different brain cells like different directions: one fires a lot when the arm moves right, another when it moves up. So the 96 counts together say which way the arm wants to go, and how fast.</li>
+<li><b>Move.</b> The GPU combines the counts into a direction and speed, and the cursor moves a little. Then everything repeats for the next 20 ms.</li>
+</ol>
+<h4>The brain is pretend</h4>
+<p>There's no real brain here. The signals come from a simulated monkey reaching toward 8 targets. Because the arm movement is invented too, we know the right answer and can check against it. In the picture of the reaches on this page, the grey lines are where the hand went and the blue lines are where the cursor went. They match closely: the cursor gets about 90% of the movement right.</p>
+<h4>What the experiment is really about</h4>
+<p>There's a <b>deadline</b>. Each 20 ms of brain signal has to be handled in under 20 ms, or the cursor falls behind. That's 2.9 million numbers a second. So the question is: how fast does the chip's clock have to tick to keep up?</p>
+<ul>
+<li><b>First version:</b> it needs 45 million ticks a second (45 MHz). Most of that time goes to fetching the next instruction, not to counting.</li>
+<li><b>The same three fixes as the language model:</b> keep instructions close (a cache), read the next one early (pipelining), and work on four groups of wires at once (warps).</li>
+<li><b>Result:</b> 6.6 MHz, about 7 times less. A slower clock uses less power and makes less heat, which matters for anything worn on or near the head.</li>
+</ul>
+<h4>How we know it's right</h4>
+<p>Python does the same counting and math separately, and every number the GPU produces has to match. The chip is simulated on a computer, not built yet.</p>
+</section>
 
 <h2>Summary</h2>
 <ul id="sum"></ul>
@@ -46,9 +68,8 @@
 python3 programs/bci/examples.py   # reference values used on this page</pre>
 <details><summary>detect.asm</summary><pre id="asm1"></pre></details>
 <details><summary>decode.asm</summary><pre id="asm2"></pre></details>
-<p class="small mute"><a href="learn.html">Teaching version of this page</a></p>
 </main>
-<script src="../story.js?v=6"></script>
+<script src="../story.js?v=8"></script>
 <script>
 function pathsSVG(B){const W=940,H=360,cx=W/2,cy=H/2,k=13;let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,system-ui,sans-serif">`;
  const path=v=>{let x=0,y=0,d=`M${cx},${cy}`;for(const[a,b]of v){x+=a*.02;y+=b*.02;d+=`L${cx+x*k},${cy-y*k}`}return d};

@@ -1,12 +1,35 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <title>Char-level MLP inference on a custom SIMT core</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="../story.css?v=6">
+<link rel="stylesheet" href="../story.css?v=8">
 </head><body><main class="doc">
-<nav class="mode" aria-label="Reading mode"><a href="learn.html">Teaching</a><a href="./" class=on aria-current=page>Reviewer</a></nav>
 <div class="kicker">beyond-tinygpu · ML systems / GPU microarchitecture</div>
 <h1>Character-level MLP inference on a custom SIMT core: removing fetch and issue stalls</h1>
 <div class="aud">For GPU and ML-accelerator architects. All numbers are cycle-exact RTL simulation (Verilator), bit-exact against a Python integer reference.</div>
+<section class="eli" id="plain">
+<h2>The whole thing in plain English</h2>
+<h4>What it is</h4>
+<p>A tiny program that makes up words, like “farane” and “franken”, one letter at a time. It runs on a GPU: a chip built to do lots of small calculations at the same time. The GPU is the one you are building in One step.</p>
+<h4>How it makes a word</h4>
+<ol>
+<li>Look at the last three letters. At the start of a word there are none yet.</li>
+<li>Work out the odds for every possible next letter. After “far”, m is likely (“farm”), and so are i and e.</li>
+<li>Pick a letter at random, but favour the likely ones. Add it to the word.</li>
+<li>Repeat until it picks “end of word”.</li>
+</ol>
+<p>Where do the odds come from? Before any of this, a laptop read 150,000 English words and adjusted about 3,600 numbers until its guesses looked like English. Those numbers are the model. The GPU's only job is the arithmetic: about 3,300 multiplications for every letter.</p>
+<h4>What the experiment is really about</h4>
+<p>Making up words is easy. The real question is <b>how fast the GPU does it, why it is slow, and which changes to the chip make it faster</b>.</p>
+<ul>
+<li><b>First version:</b> about 50,000 clock ticks per letter. But the chip spent only about 6% of that time doing math. Most of the time it was fetching its next instruction, like a cook who walks across the kitchen to read the recipe before every single step.</li>
+<li><b>Fix 1, a cache:</b> keep the recipe on the counter.</li>
+<li><b>Fix 2, pipelining:</b> read the next step while doing this one.</li>
+<li><b>Fix 3, warps:</b> cook four dishes at once, and work on another one whenever one is waiting.</li>
+<li><b>Result:</b> about 8,400 ticks per letter, 6 times faster, with exactly the same words.</li>
+</ul>
+<h4>How we know it's right</h4>
+<p>Python does the same arithmetic separately. Every number the GPU produces has to match Python's exactly, or the run doesn't count. The chip is simulated on a computer, not built yet.</p>
+</section>
 
 <h2>Summary</h2>
 <ul id="sum"></ul>
@@ -43,9 +66,8 @@ python3 programs/lm/lm.py         # build 4 configs (Verilator), generate, verif
 python3 programs/lm/examples.py   # reference values used on this page</pre>
 <details><summary>hidden.asm</summary><pre id="asm1"></pre></details>
 <details><summary>scores.asm</summary><pre id="asm2"></pre></details>
-<p class="small mute"><a href="learn.html">Teaching version of this page</a></p>
 </main>
-<script src="../story.js?v=6"></script>
+<script src="../story.js?v=8"></script>
 <script>
 (async()=>{
 const L=await (await fetch("lm.json",{cache:"no-cache"})).json(),C=L.configs,b=C[0],w=C[3],E=L.ex;

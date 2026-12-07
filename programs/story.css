@@ -73,3 +73,13 @@ pre{font-family:var(--code);font-size:12px;background:var(--soft);padding:10px 1
 .mode a.on{background:var(--ink,#222);color:var(--bg,#fff)}
 .mode a:not(.on):hover{color:inherit}
 .mod h4{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:20px 0 2px}
+
+.eli{background:#f4f8fe;border:1px solid #d6e4f8;border-radius:10px;padding:6px 22px 14px;margin:18px 0 24px;max-width:820px}
+.eli h2{font-size:20px;border:0;margin:12px 0 4px}
+.eli h4{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:16px 0 2px}
+.eli p,.eli li{font-size:15.5px;line-height:1.65}.eli ol,.eli ul{margin:4px 0;padding-left:22px}.eli li{margin:3px 0}
+
+.try{border:2px solid #2f9e5b;border-radius:10px;padding:10px 18px 12px;margin:16px 0;background:#f5fbf7}
+.try .lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#2f7d4c;margin:6px 0 2px}
+.try ol{margin:4px 0 10px;padding-left:22px}.try li{margin:4px 0}
+.try pre{background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:12.5px;overflow-x:auto;margin:0}

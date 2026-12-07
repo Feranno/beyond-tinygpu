@@ -1,0 +1,58 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>A brain-computer interface decoder on the One step GPU</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../story.css?v=8">
+</head><body><main>
+<nav class="mode" aria-label="Reading mode"><a href="learn.html" class=on aria-current=page>Teaching</a><a href="./">Reviewer</a></nav>
+<div class="kicker">beyond-tinygpu · end result</div>
+<h1>A brain-computer interface decoder on the One step GPU</h1>
+
+<div class="end"><div class="lbl">End state</div><div class="fig" id="paths"></div><p class="mute small" id="pathnote" style="margin:0"></p></div>
+
+<section class="eli" id="plain">
+<h2>In plain English</h2>
+<p>Some people who are paralyzed move a computer cursor by thinking about moving their arm. An implant with 96 tiny wires listens to the brain cells that move the arm. Every 20 ms the GPU counts the spikes (sharp dips when a cell fires) on each wire. Different cells fire most for different directions, so the 96 counts together say which way to move the cursor, and how fast.</p>
+<p>The brain is pretend: a simulated monkey reaching toward 8 targets, so the right answer is known. In the picture above, grey is where the hand went and blue is where the cursor went.</p>
+<p>Each 20 ms of signal must be handled in under 20 ms. The first version of the GPU needs a <b id="b0"></b> clock to keep up. With the same three changes as the language model (a cache, pipelining and warps) it needs <b id="b3"></b>. A slower clock means less power and heat near the head. Every number is checked against Python. The chip is simulated, not built.</p>
+</section>
+
+<h3>The whole system</h3>
+<div class="fig" id="arch"></div>
+
+<section>
+<h2>The modules</h2>
+<p class="mute">The decoder is built in this order. Each module is written once you reach it. Your step now is module 1 of the <a href="../lm/learn.html">language model</a>.</p>
+<ol class="toc" id="next"></ol>
+<p class="small mute">The measured runs, the assembly and the limits are on the <a href="./">Reviewer</a> page.</p>
+</section>
+</main>
+<script src="../story.js?v=8"></script>
+<script>
+function pathsSVG(B){const W=940,H=400,cx=W/2,cy=H/2,k=14;let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,system-ui,sans-serif">`;
+ const path=v=>{let x=0,y=0,d=`M${cx},${cy}`;for(const[a,b]of v){x+=a*.02;y+=b*.02;d+=`L${cx+x*k},${cy-y*k}`}return d};
+ for(const r of B.reaches){const ex=cx+10*Math.cos(r.angle)*k,ey=cy-10*Math.sin(r.angle)*k;
+  s+=`<circle cx="${ex}" cy="${ey}" r="13" fill="none" stroke="#d9d9de" stroke-width="2"/>`;
+  s+=`<path d="${path(r.true)}" fill="none" stroke="#b9b9be" stroke-width="5" stroke-linecap="round"/>`;
+  s+=`<path d="${path(r.decoded)}" fill="none" stroke="#2f6fd6" stroke-width="2"/>`}
+ s+=`<circle cx="${cx}" cy="${cy}" r="5" fill="#1d1d1f"/><line x1="30" y1="${H-20}" x2="${30+5*k}" y2="${H-20}" stroke="#1d1d1f" stroke-width="2"/><text x="30" y="${H-28}" font-size="12">5 cm</text>`;
+ s+=`<line x1="${W-200}" y1="${H-40}" x2="${W-170}" y2="${H-40}" stroke="#b9b9be" stroke-width="5"/><text x="${W-162}" y="${H-36}" font-size="12">the hand</text><line x1="${W-200}" y1="${H-20}" x2="${W-170}" y2="${H-20}" stroke="#2f6fd6" stroke-width="2"/><text x="${W-162}" y="${H-16}" font-size="12">the cursor, from the GPU</text>`;
+ return s+"</svg>"}
+function archBCI(){const W=940,H=250;let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,system-ui,sans-serif">${DEFS}`;
+ s+=box(10,90,130,60,"96 electrodes","module 1");s+=arrow(140,120,175,120,"");
+ s+=box(177,90,140,60,"voltage memory","96 × 601 words");s+=arrow(317,120,352,120,"");
+ s+=box(354,80,170,80,"detect.asm","modules 2 and 4 · 96 threads","#eef4fd","#2f6fd6");
+ s+=arrow(524,120,559,120,"96 counts");s+=box(561,80,150,80,"decode.asm","module 3 · 2 threads","#eef4fd","#2f6fd6");
+ s+=arrow(711,120,746,120,"velocity");s+=box(748,90,180,60,"cursor","+= velocity × 20 ms");
+ s+=`<rect x="345" y="20" width="375" height="210" rx="8" fill="none" stroke="#c9c9ce" stroke-dasharray="4 3"/><text x="532" y="40" text-anchor="middle" font-size="12" fill="#6e6e73">the GPU, every 20 ms (modules 5–8)</text>`;
+ s+=`<text x="532" y="218" text-anchor="middle" font-size="12" fill="#6e6e73">deadline: both launches finish before the next 20 ms arrives</text>`;
+ return s+"</svg>"}
+(async()=>{
+const B=await (await fetch("bci.json",{cache:"no-cache"})).json(), C=B.configs, b=C[0], c1=C[1], p=C[2], w=C[3], E=B.ex;
+const tot=c=>c.detect+c.decode, mhz=c=>(tot(c)/.02/1e6).toFixed(1)+" MHz";
+$("#paths").innerHTML=pathsSVG(B);
+$("#arch").innerHTML=archBCI();
+$("#pathnote").textContent=`8 reaches the decoder never saw, one toward each target. Every 20 ms the GPU counted spikes on ${B.ch} electrodes and turned the counts into a velocity; adding up the velocities gives the cursor's path. The decoder explains ${pct(B.r2[0])} of the hand's velocity in x and ${pct(B.r2[1])} in y. Simulated monkey, not a recording.`;
+$("#b0").textContent=mhz(b);$("#b3").textContent=mhz(w);
+$("#next").innerHTML=["What an electrode records", "A spike is a crossing, not a sample", "From 96 counts to a velocity", "Onto the GPU: a thread per electrode", "The deadline, and the bottleneck", "Fix 1: an instruction cache", "Fix 2: pipelining", "Fix 3: four warps", "Next: real data, a shorter loop, an FPGA"].map((t,i)=>`<li><span class="k">${i+1}</span><span>${t}</span></li>`).join("");
+})();
+</script></body></html>

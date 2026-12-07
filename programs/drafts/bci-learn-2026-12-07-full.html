@@ -1,22 +1,40 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <title>A brain-computer interface decoder on the One step GPU</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="../story.css?v=6">
+<link rel="stylesheet" href="../story.css?v=8">
 </head><body><main>
 <nav class="mode" aria-label="Reading mode"><a href="learn.html" class=on aria-current=page>Teaching</a><a href="./">Reviewer</a></nav>
 <div class="kicker">beyond-tinygpu · end result</div>
 <h1>A brain-computer interface decoder on the One step GPU</h1>
-<div class="idea">Could the GPU you are building in One step keep up with a brain?</div>
-<p class="vision">Where this is going: that GPU on an FPGA next to a real implant's recording, turning neuron activity into cursor movement within the 20 ms a BCI allows. This page is the first working piece: a simulated monkey, decoded on the reference GPU.</p>
+<section class="eli" id="plain">
+<h2>The whole thing in plain English</h2>
+<h4>What it is</h4>
+<p>Some people who are paralyzed can move a computer cursor just by thinking about moving their arm. A small sensor implanted in their brain picks up the signals, and a computer turns them into cursor movement. This page asks: <b>could the GPU you are building in One step do the computer part, fast enough?</b></p>
+<h4>How it works</h4>
+<ol>
+<li><b>Listen.</b> The sensor has 96 tiny wires in the part of the brain that moves the arm. Each wire hears the electrical crackle of the brain cells near it, 30,000 times a second.</li>
+<li><b>Count.</b> When a brain cell fires, the signal makes a quick, sharp dip. That dip is a spike. Every 20 milliseconds (50 times a second) the GPU counts the spikes on each wire.</li>
+<li><b>Read the pattern.</b> Different brain cells like different directions: one fires a lot when the arm moves right, another when it moves up. So the 96 counts together say which way the arm wants to go, and how fast.</li>
+<li><b>Move.</b> The GPU combines the counts into a direction and speed, and the cursor moves a little. Then everything repeats for the next 20 ms.</li>
+</ol>
+<h4>The brain is pretend</h4>
+<p>There's no real brain here. The signals come from a simulated monkey reaching toward 8 targets. Because the arm movement is invented too, we know the right answer and can check against it. In the picture of the reaches on this page, the grey lines are where the hand went and the blue lines are where the cursor went. They match closely: the cursor gets about 90% of the movement right.</p>
+<h4>What the experiment is really about</h4>
+<p>There's a <b>deadline</b>. Each 20 ms of brain signal has to be handled in under 20 ms, or the cursor falls behind. That's 2.9 million numbers a second. So the question is: how fast does the chip's clock have to tick to keep up?</p>
+<ul>
+<li><b>First version:</b> it needs 45 million ticks a second (45 MHz). Most of that time goes to fetching the next instruction, not to counting.</li>
+<li><b>The same three fixes as the language model:</b> keep instructions close (a cache), read the next one early (pipelining), and work on four groups of wires at once (warps).</li>
+<li><b>Result:</b> 6.6 MHz, about 7 times less. A slower clock uses less power and makes less heat, which matters for anything worn on or near the head.</li>
+</ul>
+<h4>How we know it's right</h4>
+<p>Python does the same counting and math separately, and every number the GPU produces has to match. The chip is simulated on a computer, not built yet.</p>
+</section>
 
 <div class="end"><div class="lbl">End state</div><div class="fig" id="paths"></div><p class="mute small" id="pathnote" style="margin:0"></p></div>
-<p class="lede" id="lede"></p>
 
 <h3>The whole system, and how this page builds it</h3>
 <div class="fig" id="arch"></div>
 <ol class="toc" id="toc"></ol>
-<h3>Before you start</h3>
-<ul class="pre"><li><b>What a BCI does.</b> A brain-computer interface records neurons and turns their activity into an action, here moving a cursor. People with paralysis have controlled cursors this way in clinical trials.</li><li><b>The recording.</b> An implanted array of electrodes, each sampled 30,000 times a second. This page uses 96 electrodes, the size of a Utah array, a common research implant.</li><li><b>The monkey is simulated.</b> The firing rates and spike shapes are realistic, but the neurons follow a textbook model in which each one fires fastest for one direction of movement. Module 9 is about real data.</li><li><b>Which GPU.</b> The reference design in <code>solutions/rtl</code>. It follows tiny-gpu's architecture, which One step has you rebuild one module at a time: 2 cores, blocks of 4 threads, 11 instructions, integers only.</li><li><b>Clocks and the deadline.</b> A clock is one tick of the hardware. The GPU must finish each 20 ms of data in under 20 ms, so the clock rate it needs is its clocks per 20 ms divided by 0.02 s.</li><li><b>Simulated.</b> Verilator runs the SystemVerilog clock by clock. Nothing has run on an FPGA yet, so the MHz figures are requirements, not measurements.</li><li><b>Checked against Python.</b> Every spike count and velocity the GPU writes is compared with Python's integer model.</li></ul>
 
 <div id="mods"></div>
 
@@ -27,7 +45,7 @@
 <details><summary>decode.asm, 2 threads, x and y velocity</summary><pre id="asm2"></pre></details>
 </section>
 </main>
-<script src="../story.js?v=6"></script>
+<script src="../story.js?v=8"></script>
 <script>
 const GROUPS=[["signal",["voltage","spikes","counts"]],["decoder",["velocity","cursor"]],["GPU",["threads","deadline"]],["design",["cache","pipelining","warps"]],["vision",["real data","FPGA"]]];
 function pathsSVG(B){const W=940,H=400,cx=W/2,cy=H/2,k=14;let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,system-ui,sans-serif">`;
@@ -67,7 +85,6 @@ $("#arch").innerHTML=archBCI();
 const T=B.fs/1000*20;
 const wc=warpCPI(stw), aw=aluWait(stw);
 $("#pathnote").textContent=`8 reaches the decoder never saw, one toward each target. Every 20 ms the GPU counted spikes on ${B.ch} electrodes and turned the counts into a velocity; adding up the velocities gives the cursor's path. The decoder explains ${pct(B.r2[0])} of the hand's velocity in x and ${pct(B.r2[1])} in y (R², module 3). Simulated monkey, not a recording.`;
-$("#lede").textContent=`The baseline GPU needs a ${mhz(b)} clock to keep up. After three hardware changes it needs ${mhz(w)}. The modules follow the order it was built: the signal, the decoder, the GPU, the deadline, then one fix at a time.`;
 const mods=[
 {n:1,title:"What an electrode records",map:["voltage"],
  end:`20 ms of voltage on ${B.ch} electrodes: ${f(B.ch*B.bin)} numbers, every 20 ms.`,endfig:voltSVG(B),
@@ -76,7 +93,7 @@ const mods=[
   `To tell a spike from noise, pick a <b>threshold</b> well below the noise: ${B.thresh} µV, four times the noise level, a common choice. A dip past the threshold is almost certainly a spike. Spikes recorded from outside a neuron go down, not up, so the threshold is negative.`,
   `This data arrives whether or not anything happens: ${B.ch} electrodes × ${f(B.fs)} samples a second is ${f(B.ch*B.fs)} samples a second for the GPU to process.`],
  words:["sample","spike","threshold"],
- need:["Python and numpy to simulate the recording (<code>monkey.py</code>)","Integers: voltages stored as whole µV, kept within ±200"],
+ need:["Integers: voltages stored as whole µV, kept within ±200"],
  examples:[
   ["the data rate",`<div class="calc">${B.ch} electrodes × ${f(B.fs)} samples/s = ${f(B.ch*B.fs)} samples/s
 per 20 ms bin: ${B.ch} × ${B.bin} = ${f(B.ch*B.bin)} samples</div>`],
@@ -167,22 +184,18 @@ ${f(b.detect)} clocks / ${f(12*600*12)} ≈ ${(b.detect/(12*600*12)).toFixed(1)}
 {n:9,title:"Next: real data, a shorter loop, an FPGA",map:["real data","FPGA"],done:["voltage","spikes","counts","velocity","cursor","threads","deadline","cache","pipelining","warps"],
  end:"Three steps to the goal: a real recording, a shorter loop, and the GPU on an FPGA.",
  problem:"Three things still separate this page from the goal. The monkey is simulated. The loop spends 3 of its 12 instructions computing “below”. And the clock rates are requirements, not measurements on real hardware.",
- idea:["<b>Real data.</b> MC_Maze is a public recording from a monkey's motor cortex during reaching, part of the Neural Latents Benchmark. Running it would show how the decoder does on real, messier neurons. It needs a download.",
-  `<b>A shorter loop.</b> A set-on-less-than instruction would replace the ADD, DIV and SUB that compute “below”, taking the loop from 12 instructions to 10: about a sixth fewer, an estimate. Overlapping each warp's stages would also help, since the ${wc.toFixed(1)} clocks per instruction is now the limit.`,
-  "<b>An FPGA.</b> An <b>FPGA</b> is a chip that can be rewired to run your own design. <b>Synthesis</b> turns the SystemVerilog into its gates. On a real FPGA, the MHz figures above become a measured yes or no."],
+ idea:[`Run it on a real recording (<b>MC_Maze</b>, a public monkey reaching dataset), shorten the loop from 12 instructions to 10 with a set-on-less-than instruction, and overlap each warp's stages, since its ${wc.toFixed(1)} clocks per instruction is now the limit. Then put the GPU on an <b>FPGA</b>, a chip you can rewire with your own design, after <b>synthesis</b> turns the SystemVerilog into gates, so the MHz figures become measurements.`],
  words:["MC_Maze","FPGA","synthesis"],
  need:["A download (asked first)","A new opcode in the decoder and ALU","An FPGA toolchain and board"],
  examples:[["what a compare instruction would save",`<div class="calc">12 → 10 instructions per sample (one SLT replaces ADD, DIV, SUB): about 1/6 fewer, an estimate</div>`]],
  mistakes:[["R² drops on real data.","Real neurons are noisier and not perfectly tuned to one direction. Expect a drop, and compare with published decoders on the same benchmark."]]}];
-$("#toc").innerHTML=mods.map(m=>`<li><span class="k">${m.n}</span><a href="#m${m.n}">${m.title}</a><span class="mute">${m.end.replace(/<[^>]+>/g,"")}</span></li>`).join("");
+$("#toc").innerHTML=mods.map(m=>`<li><span class="k">${m.n}</span><a href="#m${m.n}">${m.title}</a></li>`).join("");
 $("#mods").innerHTML=mods.map(m=>lesson(m,GROUPS)).join("");
 $("#asm1").textContent=B.detect_asm;$("#asm2").textContent=B.decode_asm;
 $("#limits").innerHTML=[
  `Every count and velocity is compared with Python's integer model: all ${B.reaches.length*50} bins on the fastest GPU (${B.mismatch_fast} mismatches), one full reach on tiny-gpu (${B.mismatch_slow}), and the timed bin on all four (${C.every(c=>c.ok)?"identical":"MISMATCH"}).`,
  "<b>The monkey is simulated</b>: cosine-tuned neurons (Georgopoulos, 1982), one per electrode, at a real implant's rate (96 electrodes, 30 kHz). No spike sorting; real BCIs often decode threshold crossings like these.",
- "The decoder is linear and uses only the current bin. Real ones add history (a Kalman filter or a recurrent network).",
  "Clock rates are what the simulated design needs; the GPU has not been on an FPGA yet. Simulated with Verilator; memory answers at once.",
- "Recorded runs; rerun with <code>python3 programs/bci/bci.py</code>, then <code>examples.py</code>. Clocks are the whole GPU; stage bars and timelines are core 0."
 ].map(s=>`<li>${s}</li>`).join("");
 })();
 </script></body></html>
