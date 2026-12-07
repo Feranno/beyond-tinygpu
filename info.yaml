@@ -3,7 +3,7 @@ project:
   title:        "beyond-tinygpu"
   author:       "Feranno"
   discord:      ""
-  description:  "A one-core, two-thread GPU; the host serves its memory one byte at a time over the pins"
+  description:  "A one-core, one-thread GPU; the host serves its memory one byte at a time over the pins"
   language:     "SystemVerilog"
   clock_hz:     10000000      # 10 MHz; anything up to 50 MHz should work
 

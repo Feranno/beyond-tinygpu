@@ -2,7 +2,7 @@
 
 Based on [tiny-gpu](https://github.com/adam-maj/tiny-gpu) by Adam Majmudar: the same architecture and instruction set, with the SystemVerilog rewritten.
 
-A small GPU: one core running two threads at once, each with its own ALU, 16 registers and
+A small GPU: one core running one thread at a time, each with its own ALU, 16 registers and
 load/store unit. It runs programs written for [beyond-tinygpu](https://github.com/Feranno/beyond-tinygpu)'s
 16-bit instruction set (ADD, SUB, MUL, DIV, CMP, BRnzp, LDR, STR, CONST, RET).
 
@@ -26,7 +26,7 @@ two-flip-flop synchronizers, so the host can run on its own clock; hold each pin
 3. Set START to 1.
 4. Answer requests until DONE goes high.
 
-`test/test.py` does exactly this with matadd (C = A + B for 8 numbers, 8 threads in 4 blocks of 2).
+`test/test.py` does exactly this with matadd (C = A + B for 8 numbers, 8 threads in 8 blocks of 1).
 Afterwards C sits at data addresses 16 to 23 in the host's memory.
 
 ## External hardware
