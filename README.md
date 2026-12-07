@@ -4,6 +4,8 @@ This branch turns [beyond-tinygpu](https://github.com/Feranno/beyond-tinygpu) in
 [Tiny Tapeout](https://tinytapeout.com), a shared run on SkyWater's 130 nm process. Every push builds
 the layout (a `.gds` file) in GitHub Actions; nothing to install.
 
+Based on [tiny-gpu](https://github.com/adam-maj/tiny-gpu) by Adam Majmudar: the same architecture and instruction set, with the SystemVerilog rewritten.
+
 It's step 17 of the sandbox: the lessons are in `sandbox/guide/tapeout-*.md` on `main`.
 
 ## What's here
@@ -11,7 +13,7 @@ It's step 17 of the sandbox: the lessons are in `sandbox/guide/tapeout-*.md` on 
 - `src/sv/`: the GPU (copied from `solutions/rtl/` on `main`) and `tt_um_feranno_beyond_tinygpu.sv`, the
   wrapper that fits it to Tiny Tapeout's 24 pins. The host keeps the memory; see `docs/info.md`.
 - `src/sv2v.sh`: turns the SystemVerilog into `src/project.v`, which the chip tools read.
-- `info.yaml`: title, size (3x2 tiles) and pin names.
+- `info.yaml`: title, size (2x2 tiles) and pin names.
 - `test/`: cocotb tests that play the host and run matadd through the pins.
 
 ## Run the tests
