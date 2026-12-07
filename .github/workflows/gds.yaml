@@ -21,16 +21,16 @@ jobs:
           SV2V=/tmp/sv2v/sv2v-Linux/sv2v src/sv2v.sh
 
       - name: Build GDS
-        uses: TinyTapeout/tt-gds-action@ttsky27a
+        uses: TinyTapeout/tt-gds-action@ttgf26c
         with:
-          pdk: sky130A
+          pdk: gf180mcuD
 
   precheck:
     needs: gds
     runs-on: ubuntu-26.04
     steps:
       - name: Run Tiny Tapeout Precheck
-        uses: TinyTapeout/tt-gds-action/precheck@ttsky27a
+        uses: TinyTapeout/tt-gds-action/precheck@ttgf26c
 
   gl_test:
     needs: gds
@@ -42,7 +42,7 @@ jobs:
           submodules: recursive
 
       - name: GL test
-        uses: TinyTapeout/tt-gds-action/gl_test@ttsky27a
+        uses: TinyTapeout/tt-gds-action/gl_test@ttgf26c
 
   # Copy the finished layout to the branch tinytapeout-layout, so it can be fetched with plain git.
   publish:

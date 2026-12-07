@@ -1,7 +1,7 @@
 # beyond-tinygpu on Tiny Tapeout
 
 This branch turns [beyond-tinygpu](https://github.com/Feranno/beyond-tinygpu) into a chip design for
-[Tiny Tapeout](https://tinytapeout.com), a shared run on SkyWater's 130 nm process. Every push builds
+[Tiny Tapeout](https://tinytapeout.com), a shared run on GlobalFoundries' 180 nm process (GF180MCU). Every push builds
 the layout (a `.gds` file) in GitHub Actions; nothing to install.
 
 Based on [tiny-gpu](https://github.com/adam-maj/tiny-gpu) by Adam Majmudar: the same architecture and instruction set, with the SystemVerilog rewritten.
