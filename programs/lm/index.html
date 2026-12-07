@@ -1,0 +1,115 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>Char-level MLP inference on a custom SIMT core</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../story.css?v=6">
+</head><body><main class="doc">
+<nav class="mode" aria-label="Reading mode"><a href="learn.html">Teaching</a><a href="./" class=on aria-current=page>Reviewer</a></nav>
+<div class="kicker">beyond-tinygpu · ML systems / GPU microarchitecture</div>
+<h1>Character-level MLP inference on a custom SIMT core: removing fetch and issue stalls</h1>
+<div class="aud">For GPU and ML-accelerator architects. All numbers are cycle-exact RTL simulation (Verilator), bit-exact against a Python integer reference.</div>
+
+<h2>Summary</h2>
+<ul id="sum"></ul>
+
+<h2>Setup</h2>
+<table class="spec" id="spec"></table>
+
+<h2>Results</h2>
+<table class="res" id="res"></table>
+<div class="legend" id="legend"></div>
+<p class="mute small">Cycles/token: mean over all generated tokens, whole GPU. Stage shares, ALU utilization, IPC: core 0, first token (both launches). IPC = warp-instructions retired per cycle. Warp CPI = active cycles per warp-instruction. ALU contention = queued cycles per instruction beyond the one arbitration cycle every instruction spends in Q on sm.sv.</p>
+
+<h2>Bottleneck analysis</h2>
+<div id="bott"></div>
+
+<h2>Design changes</h2>
+<div id="chg"></div>
+
+<h2>Quantization</h2>
+<ul id="quant"></ul>
+
+<h2>Validation</h2>
+<ul id="val"></ul>
+
+<h2>Limitations</h2>
+<ul id="lim"></ul>
+
+<h2>Next</h2>
+<ul id="next"></ul>
+
+<h2>Reproduce</h2>
+<pre>python3 programs/lm/model.py      # train (numpy, ~11 s), quantize → model.json
+python3 programs/lm/lm.py         # build 4 configs (Verilator), generate, verify → lm.json
+python3 programs/lm/examples.py   # reference values used on this page</pre>
+<details><summary>hidden.asm</summary><pre id="asm1"></pre></details>
+<details><summary>scores.asm</summary><pre id="asm2"></pre></details>
+<p class="small mute"><a href="learn.html">Teaching version of this page</a></p>
+</main>
+<script src="../story.js?v=6"></script>
+<script>
+(async()=>{
+const L=await (await fetch("lm.json",{cache:"no-cache"})).json(),C=L.configs,b=C[0],w=C[3],E=L.ex;
+const S=C.map(c=>merge(c.record)),sh=(s,k)=>(s.stages[k]||0)/sum(s.stages),ipc=s=>(s.stages.U||0)/s.clocks;
+const lifeOf=c=>oneInstr(c.record.hidden.window[0]), lb=2*L.macs/8;
+const cpi=s=>(sum(s.stages)-(s.stages.I||0)-(s.stages["."]||0))/(s.stages.U||1), qx=s=>(s.stages.Q||0)/(s.stages.U||1)-1;
+$("#sum").innerHTML=[
+ `A 3-gram character MLP (${f(L.macs)} MAC/token, int8 weights, LUT tanh) runs as two kernels per token on a 2-core, 4-lane SIMT GPU written in SystemVerilog.`,
+ `Baseline (tiny-gpu's non-pipelined FSM core): ${f(b.clocks_per_letter)} cycles/token, ALU utilization ${pct(S[0].alu/S[0].clocks)}. Instruction fetch is the largest stall: ${pct(sh(S[0],"F"))} of cycles.`,
+ `I-cache + next-PC prefetch + 4-warp issue: ${f(w.clocks_per_letter)} cycles/token (${x(b.clocks_per_letter/w.clocks_per_letter)}), utilization ${pct(S[3].alu/S[3].clocks)}. Residual bottleneck: per-warp latency. Each instruction still walks the FSM serially, ${cpi(S[3]).toFixed(1)} cycles per warp-instruction, so 4 warps keep the ALUs busy at most ~4/${cpi(S[3]).toFixed(1)} of cycles. ALU contention adds only ${qx(S[3]).toFixed(2)} cycles per instruction.`,
+ `Output is bit-identical across all four configurations: ${b.letters} tokens, every activation and logit checked.`
+].map(s=>`<li>${s}</li>`).join("");
+$("#spec").innerHTML=[
+ ["ISA","11 ops, 16-bit encoding: ADD SUB MUL DIV CMP BRnzp LDR STR CONST RET NOP. No FP. DIV and CMP unsigned. CONST immediate 8-bit."],
+ ["Core (baseline)","FSM, one instruction in flight: FETCH → DECODE → REQUEST → WAIT → EXECUTE → UPDATE. 4 lanes, 16 regs/lane (3 read-only: blockIdx, blockDim, threadIdx). Uniform control: all lanes follow lane 0."],
+ ["GPU","2 cores, 1 program-memory channel, 4 data channels. Block = 4 threads."],
+ ["Memory","Ideal: responds the cycle after request (bench LAT=0). 32-bit data, 16-bit word addresses."],
+ ["Model",`Context 3 chars, vocab ${L.V}, embedding ${L.D}, hidden ${L.H} (tanh), output ${L.V}. ${f(L.H*L.K*L.D+L.H+L.V*L.H+L.V+L.V*L.D)} parameters. Trained on ${f(L.train_words)} words (/usr/share/dict/words, 3–10 letters), Adam, 30k steps.`],
+ ["Kernels",`hidden.asm: ${L.n_hidden} instr, 64 threads (16 blocks): embedding gather, 24-MAC dot, LUT. scores.asm: ${L.n_scores} instr, 27 threads (7 blocks): 64-MAC dot. Host samples from softmax(logits), seed ${L.seed}.`],
+ ["Simulator","Verilator, --binary --timing -O3. Per-cycle, per-warp stage trace from the testbench (+stages)."]
+].map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+const adds=["—","I-cache, 64 lines, direct-mapped","+ next-PC prefetch","+ 4 warps/core, shared ALUs"];
+$("#res").innerHTML=`<tr><th>config</th><th>adds</th><th class="r">cycles/token</th><th class="r">speed-up</th><th class="r">ALU util</th><th class="r">IPC</th><th class="r">fetch</th><th class="r">warp CPI</th><th class="r">ALU contention</th><th style="width:24%">core-0 cycles by stage</th></tr>`+
+ C.map((c,i)=>`<tr><td>${c.name}</td><td class="mute">${adds[i]}</td><td class="r">${f(c.clocks_per_letter)}</td><td class="r">${x(b.clocks_per_letter/c.clocks_per_letter)}</td><td class="r">${pct(S[i].alu/S[i].clocks)}</td><td class="r">${ipc(S[i]).toFixed(3)}</td><td class="r">${pct(sh(S[i],"F"))}</td><td class="r">${cpi(S[i]).toFixed(1)}</td><td class="r">${i>0?qx(S[i]).toFixed(2):"—"}</td><td>${bar(S[i],false,S[i].clocks/S[0].clocks)}</td></tr>`).join("");
+$("#legend").innerHTML=legend();
+$("#bott").innerHTML=`<p>Baseline instruction latency from the trace (warp 0, hidden kernel, a load): ${instrStrip(lifeOf(b))} = ${lifeOf(b).length} cycles; an ALU op is 10. Five are FETCH: the fetcher only requests on entering FETCH, and the scheduler waits for FETCHED. With one instruction in flight and ideal memory, CPI is set by the FSM, not by memory. The ALU is busy ${pct(S[0].alu/S[0].clocks)} of cycles, which bounds any ALU-side gain.</p>
+<p>Lower bound if every lane retired one MUL or ADD per cycle: 2 × ${f(L.macs)} / 8 = ${f(lb)} cycles/token. Baseline is ${x(b.clocks_per_letter/lb)} above it, the final config ${x(w.clocks_per_letter/lb)}. The inner loop is 9 instructions: 2 MAC (MUL, ADD), 2 loads, 5 overhead (3 pointer/counter increments, CMP, BRn).</p>`;
+const chg=[
+ ["1. Instruction cache",`icache.sv: per core, direct-mapped, 64 one-instruction lines, tag = full PC, persists across blocks. Also the round-robin arbiter between per-warp fetchers.`,
+  `${f(b.clocks_per_letter)} → ${f(C[1].clocks_per_letter)} cycles/token (${x(b.clocks_per_letter/C[1].clocks_per_letter)}). Hit latency ${lifeOf(C[1]).indexOf("D")} cycles (request register, tag check, response register, FSM transition).`,
+  `Both kernels fit (${L.n_hidden}, ${L.n_scores} instr). On other workloads, a 32-line cache with a 68-instruction loop was 19% slower than no cache: every access misses and also pays the arbiter cycle.`,
+  `Fetch still serialized behind UPDATE.`],
+ ["2. Next-PC prefetch",`sm.sv, PIPELINE=1: per-warp prefetch register, issued in REQUEST for pc+1; at most one outstanding request per warp on the shared fetch port. At UPDATE, if the prefetched pc equals the next pc, go directly to DECODE; else discard and fetch.`,
+  `${f(C[1].clocks_per_letter)} → ${f(C[2].clocks_per_letter)} (${x(C[1].clocks_per_letter/C[2].clocks_per_letter)}). Core-0 fetch cycles ${f(S[1].stages.F)} → ${f(S[2].stages.F||0)}. Steady state: ${instrStrip(lifeOf(C[2]))} = ${lifeOf(C[2]).length} cycles.`,
+  `No prefetch after RET: the slot can be re-dispatched and a late response would be taken as the next block's first instruction. Fetcher gated while a prefetch is outstanding. Taken branches (loop back-edges, 1 in 9) fall back to a normal fetch. No BTB.`,
+  `Decode, request, wait, update still serial per warp; ALUs idle in between.`],
+ ["3. Four warps per core",`sm.sv, WARPS=4: per-warp fetcher, decoder, registers, PCs, LSUs; one shared 4-lane ALU group; round-robin grant among warps in WAIT with operands ready. Dispatcher slot = warp × cores + core.`,
+  `${f(C[2].clocks_per_letter)} → ${f(w.clocks_per_letter)} (${x(C[2].clocks_per_letter/w.clocks_per_letter)}). IPC ${ipc(S[2]).toFixed(3)} → ${ipc(S[3]).toFixed(3)}; ALU util ${pct(S[2].alu/S[2].clocks)} → ${pct(S[3].alu/S[3].clocks)}.`,
+  `Sub-linear in warps, but not because of the ALUs: contention is ${qx(S[3]).toFixed(2)} cycles/instruction. Warp CPI is ${cpi(S[3]).toFixed(1)} (D, R, Q, X, U one cycle each, plus waits and fetch misses), so 4 warps cannot fill every ALU cycle. Idle slots add to it: the output launch has 7 blocks for 8 slots, and launches end with a tail. Register file ×4, ALUs ×1; area not measured.`,
+  `Per-warp FSM latency.`]
+];
+$("#chg").innerHTML=chg.map(([t,m,e,n,r])=>`<div class="chg"><h3>${t}</h3><dl><dt>Mechanism</dt><dd>${m}</dd><dt>Effect</dt><dd>${e}</dd><dt>Notes</dt><dd>${n}</dd><dt>Residual</dt><dd>${r}</dd></dl></div>`).join("");
+$("#quant").innerHTML=[
+ `Symmetric per-tensor int8 for E, W1, W2; biases at accumulator scale. 32-bit accumulation; max |acc| = ${f(L.off)}, from exhaustive evaluation of all 27³ contexts, so no overflow.`,
+ `tanh as a 256-entry LUT indexed by (acc + ${f(L.off)}) / ${L.step}. The offset keeps the dividend non-negative for the unsigned DIV; step = ⌈(2·${f(L.off)}+1)/256⌉. Unit 0 on “${E.ctx}”: acc ${f(E.sum0)} → index ${E.index0} → ${E.tanh0}/127.`,
+ `Held-out cross-entropy (4,000 positions): fp64 ${L.loss_float.toFixed(3)}, int ${L.loss_int.toFixed(3)}, uniform ${L.loss_uniform.toFixed(3)} nats.`
+].map(s=>`<li>${s}</li>`).join("");
+$("#val").innerHTML=[
+ `After every launch, all 64 activations and all 27 logits are compared with the Python integer model. Mismatching launches per config: ${C.map(c=>c.wrong).join(", ")}. Generated text identical across configs.`,
+ "With PIPELINE=0, the extended core (sm.sv) reproduces tiny-gpu's cycle counts on the nine reference programs exactly. With PIPELINE=1, all nine produce identical output at memory latency 0 and 10. cocotb unit tests pass."
+].map(s=>`<li>${s}</li>`).join("");
+$("#lim").innerHTML=[
+ "Ideal memory. Latency would raise the value of warps and lower that of prefetch; not swept for this workload.",
+ "No area, timing or power. The 4-warp core replicates fetch, decode, registers and LSUs per warp.",
+ "Small MLP, not a transformer: no attention, no softmax on the GPU.",
+ "Host-side sampling. Two launches per token; host round-trips excluded from cycle counts.",
+ "Stage shares from one token; cycles/token is the mean over all tokens."
+].map(s=>`<li>${s}</li>`).join("");
+$("#next").innerHTML=[
+ `Latency-bound per warp: overlap decode and request of the next instruction with execute and update (an in-order pipeline within a warp), or raise to 8 warps. Either moves the limit to the shared ALUs (contention now ${qx(S[3]).toFixed(2)} cycles/instr); then a 4×4 MAC unit, sized from measurement.`,
+ "Post-increment LDR or an address-generation unit: removes 2 of 9 inner-loop instructions.",
+ "Attention: exp LUT and row max; then a 1-layer, 16-wide transformer (~17 matvec-equivalents/token, an estimate).",
+ "Memory-latency sweep (LAT 0/10/50) to find where warp count, not fetch, dominates."
+].map(s=>`<li>${s}</li>`).join("");
+$("#asm1").textContent=L.hidden_asm;$("#asm2").textContent=L.scores_asm;
+})();
+</script></body></html>

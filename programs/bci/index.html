@@ -1,0 +1,128 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>Real-time threshold-crossing detection and velocity decoding on a custom SIMT core</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../story.css?v=6">
+</head><body><main class="doc">
+<nav class="mode" aria-label="Reading mode"><a href="learn.html">Teaching</a><a href="./" class=on aria-current=page>Reviewer</a></nav>
+<div class="kicker">beyond-tinygpu · neural engineering / intracortical BCI</div>
+<h1>Real-time threshold-crossing detection and linear velocity decoding on a custom SIMT core</h1>
+<div class="aud">For intracortical BCI and neural-interface hardware engineers. Synthetic data (stated below). Cycle counts are cycle-exact RTL simulation (Verilator); every count and velocity is bit-exact against a Python integer reference.</div>
+
+<h2>Summary</h2>
+<ul id="sum"></ul>
+<div class="fig" id="paths"></div>
+<p class="mute small" id="pathnote"></p>
+
+<h2>Signal chain and data</h2>
+<table class="spec" id="spec"></table>
+<div class="fig" id="volt"></div>
+<p class="mute small" id="voltnote"></p>
+
+<h2>Compute budget</h2>
+<table class="res" id="res"></table>
+<div class="legend" id="legend"></div>
+<p class="mute small">Cycles per 20 ms bin for the whole GPU (detection + decode launches). Required clock = cycles / 20 ms. Stage shares, ALU utilization, warp CPI (active cycles per warp-instruction) and ALU contention (queued cycles per instruction beyond the 1-cycle arbitration stage): core 0, detection launch.</p>
+
+<h2>Bottleneck analysis</h2>
+<div id="bott"></div>
+
+<h2>Design changes</h2>
+<div id="chg"></div>
+
+<h2>Decoder</h2>
+<ul id="dec"></ul>
+
+<h2>Validation</h2>
+<ul id="val"></ul>
+
+<h2>Limitations</h2>
+<ul id="lim"></ul>
+
+<h2>Next</h2>
+<ul id="next"></ul>
+
+<h2>Reproduce</h2>
+<pre>python3 programs/bci/bci.py        # simulate, fit decoder, build 4 configs, run and verify → bci.json
+python3 programs/bci/examples.py   # reference values used on this page</pre>
+<details><summary>detect.asm</summary><pre id="asm1"></pre></details>
+<details><summary>decode.asm</summary><pre id="asm2"></pre></details>
+<p class="small mute"><a href="learn.html">Teaching version of this page</a></p>
+</main>
+<script src="../story.js?v=6"></script>
+<script>
+function pathsSVG(B){const W=940,H=360,cx=W/2,cy=H/2,k=13;let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,system-ui,sans-serif">`;
+ const path=v=>{let x=0,y=0,d=`M${cx},${cy}`;for(const[a,b]of v){x+=a*.02;y+=b*.02;d+=`L${cx+x*k},${cy-y*k}`}return d};
+ for(const r of B.reaches){s+=`<path d="${path(r.true)}" fill="none" stroke="#b9b9be" stroke-width="5" stroke-linecap="round"/><path d="${path(r.decoded)}" fill="none" stroke="#2f6fd6" stroke-width="2"/>`}
+ s+=`<circle cx="${cx}" cy="${cy}" r="4" fill="#1d1d1f"/><line x1="30" y1="${H-20}" x2="${30+5*k}" y2="${H-20}" stroke="#1d1d1f" stroke-width="2"/><text x="30" y="${H-28}" font-size="12">5 cm</text>`;
+ s+=`<line x1="${W-230}" y1="${H-40}" x2="${W-200}" y2="${H-40}" stroke="#b9b9be" stroke-width="5"/><text x="${W-192}" y="${H-36}" font-size="12">hand (ground truth)</text><line x1="${W-230}" y1="${H-20}" x2="${W-200}" y2="${H-20}" stroke="#2f6fd6" stroke-width="2"/><text x="${W-192}" y="${H-16}" font-size="12">integrated decoded velocity</text>`;
+ return s+"</svg>"}
+function voltSVG(B){const v=B.example.voltage.slice(0,4),W=940,rowH=56,H=v.length*rowH+24,n=v[0].length,sx=(W-60)/n,sy=rowH/190;let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,system-ui,sans-serif">`;
+ v.forEach((ch,i)=>{const y0=14+i*rowH+rowH/2;let d="";ch.forEach((u,t)=>d+=(t?"L":"M")+(50+t*sx).toFixed(1)+","+(y0-u*sy).toFixed(1));
+  s+=`<text x="44" y="${y0+4}" text-anchor="end" font-size="11" fill="#6e6e73">ch${i}</text><line x1="50" x2="${W-10}" y1="${y0-B.thresh*sy}" y2="${y0-B.thresh*sy}" stroke="#e8a33d" stroke-width="1.2" stroke-dasharray="4 3"/><path d="${d}" fill="none" stroke="#1d1d1f" stroke-width=".8"/>`;
+  for(let t=1;t<n;t++)if(ch[t]<B.thresh&&ch[t-1]>=B.thresh)s+=`<circle cx="${50+t*sx}" cy="${y0-B.thresh*sy}" r="4" fill="#2f9e5b"/>`});
+ s+=`<text x="50" y="${H-2}" font-size="11" fill="#6e6e73">0</text><text x="${W-10}" y="${H-2}" text-anchor="end" font-size="11" fill="#6e6e73">20 ms</text>`;
+ return s+"</svg>"}
+(async()=>{
+const B=await (await fetch("bci.json",{cache:"no-cache"})).json(),C=B.configs,b=C[0],w=C[3],E=B.ex;
+const tot=c=>c.detect+c.decode,mhz=c=>(tot(c)/.02/1e6).toFixed(1),S=C.map(c=>merge({d:c.record.detect})),sh=(s,k)=>(s.stages[k]||0)/sum(s.stages);
+const lifeOf=c=>oneInstr(c.record.detect.window[0]),rate=B.ch*B.fs;
+const cpi=s=>(sum(s.stages)-(s.stages.I||0)-(s.stages["."]||0))/(s.stages.U||1), qx=s=>(s.stages.Q||0)/(s.stages.U||1)-1;
+$("#sum").innerHTML=[
+ `${B.ch}-channel, ${B.fs/1000} kS/s broadband input; negative threshold-crossing detection and a ridge-regression linear velocity decoder, both on a 2-core, 4-lane SIMT GPU written in SystemVerilog. 20 ms bins.`,
+ `Required clock to meet the 20 ms deadline: ${mhz(b)} MHz on tiny-gpu's non-pipelined core, ${mhz(w)} MHz with I-cache, next-PC prefetch and 4 warps/core (${x(tot(b)/tot(w))}). Detection is ${pct(b.detect/tot(b))} of the cycles; the decoder (${f(b.decode)} cycles) is negligible.`,
+ `Offline decode on 8 held-out center-out reaches: R² ${B.r2[0].toFixed(2)} (vx), ${B.r2[1].toFixed(2)} (vy), current bin only, no smoothing.`,
+ `Synthetic data (cosine-tuned Poisson units, one per channel). Not yet run on a real recording.`
+].map(s=>`<li>${s}</li>`).join("");
+$("#paths").innerHTML=pathsSVG(B);
+$("#pathnote").textContent=`Held-out reaches, 50 bins each, decoded on the 4-warp configuration; cursor = cumulative sum of decoded velocity × 20 ms from the origin.`;
+$("#spec").innerHTML=[
+ ["Channels, rate",`${B.ch} ch × ${f(B.fs)} S/s = ${(rate/1e6).toFixed(2)} MS/s. Integer µV, clipped to ±200.`],
+ ["Noise","Gaussian white, σ = 10 µV. No LFP, drift, common-mode or motion artifacts; no band-pass filter (input treated as already spike-band)."],
+ ["Units","One per channel. Rate = base (5–25 Hz) + gain (1–3 Hz per cm/s) × (v · preferred direction), rectified; Bernoulli spiking per sample (no refractory period). Waveform: 1 ms, negative 0.3 ms half-sine then 0.35× positive phase; amplitude 70–140 µV."],
+ ["Task","Center-out, 8 targets, 10 cm minimum-jerk reach in 0.6 s (peak ≈ 31 cm/s), 0.2 s rest before and after; 1 s trials. Train: 40 reaches (5 per target). Test: 8 (1 per target), different seed."],
+ ["Detection",`Negative-going crossing of ${B.thresh} µV (−4 σ, fixed, global). count += below[t] · (1 − below[t−1]). Branch-free: below = 1 − (v − θ + 256) / 256 with unsigned DIV (dividend 96–496 under clipping). Bin = 600 samples + 1 carried sample.`],
+ ["Decoder",`v = b + W · n, n = 96 crossing counts in the current bin. W by ridge regression (λ = 10), quantized ×${B.wscale} to int.`],
+ ["Execution","Per bin: detect.asm (96 threads, 24 blocks, 12-instruction inner loop × 600) then decode.asm (2 threads, 96 MAC each). Voltage preloaded into GPU memory by the testbench."],
+ ["Memory","Ideal (responds the next cycle). 96 × 601 words of voltage per launch; 60,420 of 65,536 words used."]
+].map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+$("#volt").innerHTML=voltSVG(B);
+$("#voltnote").textContent=`One bin, channels 0–3, mid-reach. Dashed: θ = ${B.thresh} µV. Dots: detected crossings.`;
+const adds=["—","I-cache, 64 lines","+ next-PC prefetch","+ 4 warps/core"];
+$("#res").innerHTML=`<tr><th>config</th><th>adds</th><th class="r">detect cycles</th><th class="r">decode cycles</th><th class="r">required clock</th><th class="r">cycles/sample</th><th class="r">ALU util</th><th class="r">warp CPI</th><th class="r">ALU contention</th><th style="width:22%">core-0 cycles by stage</th></tr>`+
+ C.map((c,i)=>`<tr><td>${c.name}</td><td class="mute">${adds[i]}</td><td class="r">${f(c.detect)}</td><td class="r">${f(c.decode)}</td><td class="r"><b>${mhz(c)} MHz</b></td><td class="r">${(c.detect/(B.ch*B.bin)).toFixed(1)}</td><td class="r">${pct(S[i].alu/S[i].clocks)}</td><td class="r">${cpi(S[i]).toFixed(1)}</td><td class="r">${i>0?qx(S[i]).toFixed(2):"—"}</td><td>${bar(S[i],false,S[i].clocks/S[0].clocks)}</td></tr>`).join("");
+$("#legend").innerHTML=legend();
+$("#bott").innerHTML=`<p>The workload is fixed by the input rate, not by spiking: ${f(B.ch*B.bin)} samples per bin × 12 instructions, whether or not a channel fires. On the baseline each instruction is a full FSM traversal: ${instrStrip(lifeOf(b))} = ${lifeOf(b).length} cycles, 1 of them ALU. Per core, 12 blocks × 600 × 12 = ${f(86400)} warp-instructions per bin at ${(b.detect/86400).toFixed(1)} cycles each. Fetch is ${pct(sh(S[0],"F"))} of detection cycles.</p>
+<p>Of the 12 loop instructions, 3 (ADD, DIV, SUB) compute the comparison v &lt; θ, because the ISA has no set-on-less-than; 2 (MUL, SUB) form the edge; 4 are bookkeeping (pointer increment, sample counter, history move, accumulate); 3 are LDR, CMP, BRn.</p>`;
+const chg=[
+ ["1. Instruction cache","Per-core, direct-mapped, 64 lines, persistent across blocks. The 12-instruction loop is fetched from program memory once per core.",`${mhz(b)} → ${mhz(C[1])} MHz. A hit still costs ${lifeOf(C[1]).indexOf("D")} cycles before DECODE.`],
+ ["2. Next-PC prefetch","Fetch pc+1 during REQUEST/WAIT/EXECUTE; skip FETCH on match. No prefetch after RET (slot re-dispatch hazard); one outstanding request per warp. The loop back-edge (1 in 12) misses.",`${mhz(C[1])} → ${mhz(C[2])} MHz. Steady state: ${instrStrip(lifeOf(C[2]))} = ${lifeOf(C[2]).length} cycles.`],
+ ["3. Four warps per core","Per-warp contexts (registers, PCs, LSUs, fetcher); one shared 4-lane ALU group, round-robin grant. Detection has 24 blocks for 8 slots.",`${mhz(C[2])} → ${mhz(w)} MHz. ALU util ${pct(S[2].alu/S[2].clocks)} → ${pct(S[3].alu/S[3].clocks)}. ALU contention is only ${qx(S[3]).toFixed(2)} cycles/instruction: the limit is warp CPI (${cpi(S[3]).toFixed(1)}), so 4 warps fill at most ~4/${cpi(S[3]).toFixed(1)} of ALU cycles. Decode unchanged at ${f(w.decode)} cycles: 2 threads = 1 block = 1 warp.`]
+];
+$("#chg").innerHTML=chg.map(([t,m,e])=>`<div class="chg"><h3>${t}</h3><dl><dt>Mechanism</dt><dd>${m}</dd><dt>Effect</dt><dd>${e}</dd></dl></div>`).join("");
+$("#dec").innerHTML=[
+ `Offline R² over 400 held-out bins: ${B.r2[0].toFixed(3)} (vx), ${B.r2[1].toFixed(3)} (vy). Single-bin error is large (bin 12 of reach 0: decoded (${E.vel[0]}, ${E.vel[1]}) cm/s vs true (${E.true_vel[0]}, ${E.true_vel[1]})); the integrated path averages it out.`,
+ "No history taps, no Kalman filter, no smoothing. Open-loop only; no closed-loop or online recalibration.",
+ `Integer path: v_int = b + W·n with W ×${B.wscale}; host divides by ${B.wscale}. Bit-exact with the float-fit, int-quantized reference.`,
+ `Counting samples below θ instead of crossings would give ${f(E.naive)} events instead of ${f(E.total)} on one reach (${x(E.naive/E.total)}). Dropping the carried sample at bin edges lost ${E.lost} of ${f(E.total)} crossings on the same reach.`
+].map(s=>`<li>${s}</li>`).join("");
+$("#val").innerHTML=[
+ `Counts and velocities compared with the Python reference for all ${B.reaches.length*50} test bins on the 4-warp config (${B.mismatch_fast} mismatches) and one full reach on the baseline (${B.mismatch_slow}). Timed bin identical on all four configs.`,
+ "The RTL changes (cache, prefetch, warps) are separately validated on nine reference programs at memory latency 0 and 10, and by cocotb unit tests."
+].map(s=>`<li>${s}</li>`).join("");
+$("#lim").innerHTML=[
+ "<b>Synthetic data.</b> Expect lower R² on real recordings: multi-unit channels, non-cosine tuning, nonstationarity across sessions.",
+ "<b>No pre-processing.</b> A real chain needs band-pass filtering (e.g. 250 Hz–5 kHz) and common-average referencing per sample before thresholding. Both add per-sample work that dominates this loop; not implemented.",
+ "<b>Fixed global threshold.</b> Real systems set θ per channel from a noise estimate (e.g. −4.5 × RMS), which needs a per-channel calibration pass.",
+ "<b>Required clock is a lower bound.</b> It excludes data movement into GPU memory, host interaction and any I/O; it assumes ideal memory.",
+ "<b>No power, area or timing.</b> The clock figures are requirements of the simulated design, not a synthesized FPGA or ASIC."
+].map(s=>`<li>${s}</li>`).join("");
+$("#next").innerHTML=[
+ "Real data: MC_Maze (Neural Latents Benchmark; ~180 units, M1/PMd, delayed center-out maze). Requires a download.",
+ "Latency-bound per warp: pipeline decode/request with execute/update within a warp, or 8 warps; then ALU contention becomes the limit.","Add set-on-less-than: removes 2 of 12 loop instructions (~17% fewer, an estimate).",
+ "Add a band-pass filter and CAR in the kernel; re-measure required clock with realistic pre-processing.",
+ "Kalman decoder with a few history bins; measure the decode share again.",
+ "Synthesize to an FPGA: replace required-clock estimates with timing closure and measured power."
+].map(s=>`<li>${s}</li>`).join("");
+$("#asm1").textContent=B.detect_asm;$("#asm2").textContent=B.decode_asm;
+})();
+</script></body></html>
