@@ -4,6 +4,8 @@ A small GPU in SystemVerilog, built from scratch one module at a time.
 Simulated with Icarus Verilog and tested with cocotb. Inspired by
 [tiny-gpu](https://github.com/adam-maj/tiny-gpu), which is used only as a reference.
 
+![beyond-tinygpu as pixel art: the chip on its board, its two cores' four thread LEDs lit, a simulation waveform on the monitor](docs/img/scene.png)
+
 ## New here? Start with One step
 
 Run `make playground`. It opens one page that walks you through building this GPU
