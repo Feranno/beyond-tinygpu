@@ -422,7 +422,7 @@ To see all nine without installing anything, open [the live page](https://ferann
 
 The feature measurements need [Verilator](https://verilator.org): `python3 programs/beyond.py` for the nine programs, and `python3 programs/life/life.py` for pipelining.
 
-**Build it yourself:** [`sandbox/`](sandbox/README.md) walks you through writing every module, one tested part at a time. Run `make playground`.
+**Build it yourself:** [`course/`](course/README.md) walks you through writing every module, one tested part at a time. Run `make playground`.
 
 Commands, parameters and the full instruction encoding are in the [reference](docs/reference.md).
 
@@ -431,6 +431,6 @@ Commands, parameters and the full instruction encoding are in the [reference](do
 - [ ] Add pipelining to `programs/beyond.py`, so all nine programs are measured with it
 - [ ] Submit the Tiny Tapeout layout for manufacturing
 - [ ] Add memory coalescing, and measure it on the same nine programs
-- [ ] Write the lessons for sandbox steps 3 to 16 (steps 1, 2 and 17 have them)
+- [ ] Write the lessons for course steps 3 to 16 (steps 1, 2 and 17 have them)
 
 **If you're building it yourself and get stuck, open an issue. I want you to get this running.**

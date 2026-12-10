@@ -1,6 +1,6 @@
 # Reference
 
-Commands, parameters, registers and the full instruction encoding. For what the project is and what it measures, start with the [README](../README.md). To build the GPU yourself, start with [`sandbox/`](../sandbox/README.md).
+Commands, parameters, registers and the full instruction encoding. For what the project is and what it measures, start with the [README](../README.md). To build the GPU yourself, start with [`course/`](../course/README.md).
 
 ## Commands
 
@@ -76,7 +76,7 @@ docs/       architecture diagram (.excalidraw, .svg, .png)
 rtl/        SystemVerilog: yours to fill in (gpu_pkg.sv holds shared encodings)
 solutions/  working code for every module and every One step part
 programs/   nine real programs, saved runs, and a live step-through page
-sandbox/    One step: build the GPU one small part at a time
+course/    One step: build the GPU one small part at a time
 test/       cocotb tests, one test_<module>.py per module
 Makefile    make test / make test-<module>
 ```
