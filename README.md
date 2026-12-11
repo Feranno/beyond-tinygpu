@@ -2,7 +2,7 @@
 
 A small GPU in SystemVerilog that rebuilds [tiny-gpu](https://github.com/adam-maj/tiny-gpu)'s design, adds four of the features it leaves out (an instruction cache, branch divergence, warps and pipelining), and measures what each one buys.
 
-**[Step through the chip →](https://feranno.github.io/projects/beyond-tinygpu/step/)**
+**[Step through the chip →](https://feranno.github.io/projects/beyond-tinygpu/step/)** · **[Read the course that builds it →](https://feranno.github.io/beyond-tinygpu-course/)**
 
 [![The two-warps layout, coloured by layer](docs/img/walkthrough.jpg)](https://feranno.github.io/projects/beyond-tinygpu/step/)
 
@@ -222,7 +222,7 @@ docs/         reference.md and the diagrams above
 
 The layouts are built in [tt-beyond-tinygpu](https://github.com/Feranno/tt-beyond-tinygpu): `main` is tiny-gpu's design, `two-warps` is the build in the walkthrough.
 
-To build the GPU yourself one tested part at a time, see [beyond-tinygpu-course](https://github.com/Feranno/beyond-tinygpu-course).
+To build the GPU yourself one tested part at a time, see [beyond-tinygpu-course](https://github.com/Feranno/beyond-tinygpu-course). **[Read the course online →](https://feranno.github.io/beyond-tinygpu-course/)**: all 17 steps with their guides and the worked code for every part, read-only. To write the code and run the tests, clone the course and run `make playground`.
 
 ## Next steps
 
