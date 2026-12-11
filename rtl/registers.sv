@@ -1,29 +1,6 @@
-// =====================================================================
-// Register file: one per thread.                    >>> EXERCISE 1 <<<
-// Full walkthrough: docs/exercises/01-registers.md
-// =====================================================================
-//
-// 16 registers, like 16 of your breadboard A registers, plus selectors
-// that pick which two to read and which one to write by *number*.
-//
-//                  ┌───────────────────────────────┐
-//   rs_addr  ─────▶│ R0 .. R12  general purpose    │──▶ rs_data
-//   rt_addr  ─────▶│ R13 %blockIdx  (= block_id)   │──▶ rt_data
-//   block_id ─────▶│ R14 %blockDim  (read-only)    │
-//                  │ R15 %threadIdx (read-only)    │
-//                  └───────────────────────────────┘
-//                      ▲ rd_addr picks which register to write,
-//                        reg_src picks alu_out / lsu_out / immediate
-//
-// When things happen (the core's six stages: FETCH, DECODE, REQUEST,
-// WAIT, EXECUTE, UPDATE; this module only acts in two of them):
-//   REQUEST (request=1): rs_data <= register rs_addr, rt_data <= register rt_addr
-//   UPDATE  (update=1):  if reg_write_enable, register rd_addr <= chosen value
-//   Every clock:         R13 <= block_id
-//   Outputs must not change at any other time.
-//   Nothing changes while enable=0.
-//
-// Run the tests: make test-registers   (or Run tests in the playground)
+// Register file: one per thread. 16 registers; R13-R15 are read-only.
+// R13 = %blockIdx (block_id, copied every clock), R14 = %blockDim, R15 = %threadIdx.
+// Reads happen in REQUEST, writes in UPDATE. Nothing changes while enable = 0.
 module registers
   import gpu_pkg::*;    // shared definitions, e.g. REG_SRC_ALU (rtl/gpu_pkg.sv)
 #(
@@ -60,22 +37,30 @@ module registers
   output logic [DATA_BITS-1:0] rt_data    // value of register rt_addr, captured in REQUEST
 );
 
-  // Step 1: declare the register array (16 registers of DATA_BITS each).
-  logic [DATA_BITS:0] mem [16];
-  
-  // Steps 2-5: one always_ff @(posedge clk) block.
+  logic [DATA_BITS-1:0] mem [NUM_REGS];
+
   always_ff @(posedge clk) begin
-  //   2. if (reset): all registers to 0, then R14 and R15, then both outputs
-    if (reset) 
-      for (int i = 0; i <= 13; i++) begin
-        mem[i] <= '0;
+    if (reset) begin
+      for (int i = 0; i < NUM_REGS - 2; i++) mem[i] <= '0;
+      mem[NUM_REGS-2] <= DATA_BITS'(THREADS_PER_BLOCK);   // R14 %blockDim
+      mem[NUM_REGS-1] <= DATA_BITS'(THREAD_ID);           // R15 %threadIdx
+      rs_data <= '0;
+      rt_data <= '0;
+    end else if (enable) begin
+      mem[NUM_REGS-3] <= block_id;                        // R13 %blockIdx
+      if (request) begin
+        rs_data <= mem[rs_addr];
+        rt_data <= mem[rt_addr];
       end
-      mem[NUM_REGS-2] <= DATA_BITS'(THREADS_PER_BLOCK);
-      mem[NUM_REGS-3] <= DATA_BITS'(THREAD_ID);
-      
-  //   3. else if (enable): reads when request is high
-  else if (enable) 
-  //   4.                   R13 <= block_id every clock
-  //   5.                   write when update && reg_write_enable && rd_addr below R13
+      if (update && reg_write_enable && rd_addr < REG_BITS'(NUM_REGS - 3)) begin
+        case (reg_src)
+          REG_SRC_ALU:   mem[rd_addr] <= alu_out;
+          REG_SRC_LSU:   mem[rd_addr] <= lsu_out;
+          REG_SRC_CONST: mem[rd_addr] <= immediate;
+          default:       ;
+        endcase
+      end
+    end
+  end
 
 endmodule

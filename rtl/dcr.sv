@@ -1,5 +1,4 @@
 // Device control register: holds the thread count the host wrote.
-// Guide: docs/modules/dcr.md
 module dcr #(
   parameter int DATA_BITS = 8                     // width of the thread count
 ) (
@@ -10,6 +9,11 @@ module dcr #(
   output logic [DATA_BITS-1:0] thread_count       // to the dispatcher
 );
 
-  // Your code here.
+  always_ff @(posedge clk) begin
+    if (reset)
+      thread_count <= '0;
+    else if (write_enable)
+      thread_count <= write_data;
+  end
 
 endmodule

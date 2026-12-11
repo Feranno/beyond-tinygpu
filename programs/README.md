@@ -10,7 +10,6 @@ Needs only Python 3 and Icarus Verilog.
 | Rebuild the browser version (Verilator + Emscripten) | `sh programs/web/build.sh` |
 | Check every output word and clock count in a terminal (about 4 min) | `python3 programs/replay.py` |
 | Watch one program, one instruction at a time, in a terminal | `python3 programs/watch.py cancer` |
-| Do the same on my own GPU in `rtl/` | add `--mine` (once exercises 1-4 pass) |
 
 - `runs/<program>/launch*/` holds the exact program (`program.txt` is readable), input, output and clock count of each saved run.
 - `figures/` holds the pictures, drawn from those saved outputs.

@@ -1,0 +1,677 @@
+<!doctype html>
+<!--
+  beyond-tinygpu, step by step: from the layout down to one transistor, back up to the GPU's parts,
+  then the ball program running through them, clock by clock.
+  Right arrow or space: next. Left arrow: back. Home: start.
+
+  Every asset is made by a script in ../ (see ../README.md):
+  - assets/die-*.jpg, hires*.jpg: the layouts' real shapes in chosen colours (layout/render.py)
+  - assets/section.json: real polygons of a 16 x 9 um window, cut through one NMOS transistor (layout/section.py)
+  - assets/part-*.png, parts.json: every placed cell sorted by the part it drives (layout/map.py, layout/parts.py)
+  - assets/run.json, run_tiny.json: every clock of the ball on rtl/, one core, memory answering in 10 clocks
+    (trace/, then prep_run.py)
+-->
+<html lang="en"><head><meta charset="utf-8"><title>beyond-tinygpu, step by step</title><link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  :root { --text: #f2f7f8; --muted: #9fb3b9; --bg: #05090e; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: Inter, sans-serif; overflow: hidden; }
+  #frame { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 0 0; }
+  canvas#gl { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+  #shade { position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(5,9,14,.75), rgba(5,9,14,0) 14%, rgba(5,9,14,0) 52%, rgba(5,9,14,.94) 76%, rgba(5,9,14,.98)); }
+  .t { position: absolute; transition: opacity .35s; }
+  #chapter { left: 96px; top: 56px; font: 400 40px/1 "Instrument Serif", serif; color: var(--text); }
+  #chapter small { display: block; font: 500 18px/1 "JetBrains Mono", monospace; color: var(--muted); margin-bottom: 12px; }
+  #cap { left: 96px; bottom: 132px; width: 1180px; text-shadow: 0 1px 14px rgba(0,0,0,.9); }
+  #cap .h { font: 400 60px/1.1 "Instrument Serif", serif; }
+  #cap .s { font: 400 28px/1.45 Inter; color: #d6e2e5; margin-top: 12px; }
+  #scale { right: 96px; bottom: 132px; text-align: right; font: 400 20px/1 "JetBrains Mono", monospace; color: var(--muted); }
+  #scale i { display: block; height: 2px; background: var(--muted); margin: 10px 0 0 auto; }
+  #legend { right: 96px; bottom: 128px; width: 520px; text-align: right; }
+  #legend .n { font: 400 104px/1 "Instrument Serif", serif; }
+  #legend .l { font: 400 22px/1.4 Inter; color: var(--muted); }
+  #legend .row { font: 400 24px/1.55 Inter; }
+  #legend b { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-left: 12px; vertical-align: -2px; }
+  /* step controls */
+  #nav { left: 96px; right: 96px; bottom: 44px; display: flex; align-items: center; gap: 24px; opacity: 1; }
+  #nav button { font: 500 22px/1 Inter; color: var(--text); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 10px; padding: 14px 22px; cursor: pointer; }
+  #nav button:hover { background: rgba(255,255,255,.16); }
+  #nav button:focus-visible { outline: 2px solid #00d1ff; outline-offset: 2px; }
+  #nav .bar { flex: 1; display: flex; gap: 4px; height: 8px; }
+  #nav .bar i { flex: 1; border-radius: 2px; background: rgba(255,255,255,.12); }
+  #nav .bar i.on { background: #e8f4f6; }
+  #nav .bar i.ch { margin-left: 10px; }
+  #nav .num { font: 400 22px/1 "JetBrains Mono", monospace; color: var(--muted); min-width: 96px; text-align: right; }
+  /* labels pinned to 3D points */
+  .lab { position: absolute; font: 500 22px/1.25 Inter; white-space: nowrap; transition: opacity .3s; }
+  .lab::before { content: ""; position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #fff; left: -5px; top: -5px; box-shadow: 0 0 0 3px rgba(0,0,0,.55); }
+  .lab span { position: absolute; padding: 7px 11px; background: rgba(5,9,14,.85); border: 1px solid rgba(255,255,255,.18); border-radius: 7px; }
+  .lab .ln { position: absolute; height: 2px; background: rgba(255,255,255,.9); transform-origin: 0 50%; }
+  /* the run panel */
+  #run { left: 96px; right: 96px; top: 440px; height: 520px; display: grid; grid-template-columns: 560px 1fr 300px; gap: 48px; opacity: 0; pointer-events: none; }
+  #run.on { pointer-events: auto; }
+  #src { font: 400 15px/19px "JetBrains Mono", monospace; color: #7f9299; position: relative; }
+  #src div { position: relative; padding-left: 92px; white-space: nowrap; }
+  #src div.cur0 { color: #fff; } #src div.cur1 { color: #fff; }
+  #src div .pc { position: absolute; left: 60px; color: #4f6168; }
+  #src div .m { position: absolute; left: 0; width: 26px; height: 16px; top: 1px; border-radius: 4px; font: 500 12px/16px Inter; text-align: center; color: #05090e; }
+  #src div .m.w0 { background: #00d1ff; } #src div .m.w1 { background: #ff8a3d; left: 28px; }
+  #mid { display: flex; flex-direction: column; gap: 18px; }
+  .warp { display: grid; grid-template-columns: 110px repeat(6, 1fr); gap: 6px; align-items: center; font: 500 20px/1 Inter; }
+  .warp .st { text-align: center; padding: 12px 0; border-radius: 8px; background: rgba(255,255,255,.06); color: #6f8288; font: 500 18px/1 Inter; }
+  .warp .st.on { color: #05090e; }
+  #note { font: 400 23px/1.45 Inter; color: #d6e2e5; min-height: 100px; }
+  #strip { width: 100%; height: 150px; }
+  #side { display: flex; flex-direction: column; gap: 14px; align-items: flex-end; }
+  #ball { width: 224px; height: 224px; image-rendering: pixelated; border-radius: 6px; background: #0b141b; }
+  .stat { font: 400 20px/1.3 Inter; color: var(--muted); text-align: right; }
+  .stat b { display: block; font: 500 34px/1.1 "JetBrains Mono", monospace; color: var(--text); font-variant-numeric: tabular-nums; }
+  #pbar { width: 224px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+  #pbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #00d1ff, #8af0ff); }
+  #play { display: none; align-items: center; gap: 16px; }
+  #used { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+  #used span { font: 500 17px/1 Inter; padding: 8px 12px; border-radius: 8px; background: rgba(255,255,255,.05); color: #5d6f75; transition: color .15s, background .15s; }
+  #used span i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; opacity: .3; }
+  #used span.on { color: #fff; background: rgba(255,255,255,.12); }
+  #used span.on i { opacity: 1; }
+  #play.on { display: flex; }
+  #play button { font: 500 20px/1 Inter; color: var(--text); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 10px; padding: 12px 18px; cursor: pointer; }
+  #play input { flex: 1; accent-color: #00d1ff; }
+  /* side by side, and what's next */
+  #cmp, #nextp { opacity: 0; pointer-events: none; }
+  #cmp.on, #nextp.on { pointer-events: auto; }
+  .dl { position: absolute; font: 500 20px/1.3 Inter; color: #d6e2e5; white-space: nowrap; }
+  .dl small { display: block; font: 400 17px/1.3 Inter; color: var(--muted); }
+  #race { left: 96px; top: 520px; width: 780px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  #race .bx { display: flex; flex-direction: column; gap: 10px; }
+  #race .nm { font: 500 22px/1 Inter; }
+  #race canvas { width: 200px; height: 200px; image-rendering: pixelated; border-radius: 6px; background: #0b0f13; }
+  #race .bar { width: 200px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+  #race .bar i { display: block; height: 100%; width: 0; background: #e8f4f6; }
+  #race .ct { font: 500 30px/1.1 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; }
+  #race .ct small { display: block; font: 400 17px/1.4 Inter; color: var(--muted); }
+  #racectl { grid-column: 1 / -1; display: flex; gap: 16px; align-items: center; }
+  #racectl button { font: 500 20px/1 Inter; color: var(--text); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 10px; padding: 12px 18px; cursor: pointer; }
+  #cmptab { left: 1000px; top: 150px; width: 824px; }
+  #cmptab h2 { font: 400 48px/1.1 "Instrument Serif", serif; margin: 0 0 8px; font-weight: 400; }
+  #cmptab p { font: 400 20px/1.45 Inter; color: #c9d6da; margin: 0 0 22px; }
+  #cmptab table { width: 100%; border-collapse: collapse; font: 400 20px/1.35 Inter; }
+  #cmptab th { text-align: left; font: 500 20px/1.3 Inter; padding: 0 0 12px; }
+  #cmptab td { padding: 11px 16px 11px 0; border-top: 1px solid rgba(255,255,255,.09); vertical-align: top; color: #dbe5e8; }
+  #cmptab td:first-child { color: var(--muted); width: 230px; }
+  #cmptab td b { font-weight: 500; color: #fff; }
+  #nextp { left: 96px; right: 96px; top: 160px; }
+  #nextp h2 { font: 400 56px/1.1 "Instrument Serif", serif; margin: 0 0 10px; font-weight: 400; }
+  #nextp > p { font: 400 22px/1.45 Inter; color: #c9d6da; margin: 0 0 30px; max-width: 1300px; }
+  #nextp .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  #nextp .c { background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 22px 24px; }
+  #nextp .c h3 { font: 500 24px/1.25 Inter; margin: 0 0 10px; }
+  #nextp .c p { font: 400 18.5px/1.45 Inter; color: #c9d6da; margin: 0 0 12px; }
+  #nextp .c .gpu { color: #9fb3b9; }
+  #nextp .c .tag { font: 400 15px/1 "JetBrains Mono", monospace; color: #7f9299; }
+  #nextp .foot { margin-top: 24px; font: 400 19px/1.45 Inter; color: var(--muted); }
+</style></head>
+<body>
+<div id="frame">
+<canvas id="gl" width="1920" height="1080"></canvas>
+<div id="shade"></div>
+<div id="labels"></div>
+<div class="t" id="chapter"></div>
+<div class="t" id="legend"></div>
+<div class="t" id="scale"><span></span><i></i></div>
+<div class="t" id="run">
+  <div id="src"></div>
+  <div id="mid">
+    <div class="warp" id="w0"></div><div class="warp" id="w1"></div>
+    <div id="used"></div>
+    <div id="note"></div>
+    <canvas id="strip" width="1300" height="300"></canvas>
+    <div id="play"><button id="pp">Play</button><input id="scrub" type="range" min="1" max="4907" value="1" aria-label="Clock"><span class="stat" id="spd"></span></div>
+  </div>
+  <div id="side">
+    <canvas id="ball" width="16" height="16"></canvas>
+    <div id="pbar"><i></i></div>
+    <div class="stat"><b id="sclk">0</b>clocks</div>
+    <div class="stat"><b id="spix">0</b>pixels stored</div>
+    <div class="stat"><b id="salu">0%</b>of ALU slots used so far</div>
+  </div>
+</div>
+<div class="t" id="cmp">
+  <div class="dl" id="dl2">beyond-tinygpu, two warps<small>1,378 × 226 µm · 17,063 logic cells</small></div>
+  <div class="dl" id="dl1">tinygpu, tiny-gpu's design<small>509 × 226 µm · 7,174 logic cells</small></div>
+  <div class="t" id="race">
+    <div class="bx"><span class="nm">tinygpu</span><canvas id="b1" width="192" height="192"></canvas><div class="bar"><i id="p1"></i></div><div class="ct"><span id="c1">0</span><small id="n1">clocks</small></div></div>
+    <div class="bx"><span class="nm">beyond-tinygpu</span><canvas id="b2" width="192" height="192"></canvas><div class="bar"><i id="p2"></i></div><div class="ct"><span id="c2">0</span><small id="n2">clocks</small></div></div>
+    <div id="racectl"><button id="rp">Play both</button><span class="stat" id="rspd"></span></div>
+  </div>
+  <div class="t" id="cmptab">
+    <h2>The same program on both chips</h2>
+    <p>Each design shading the ball, simulated clock by clock from its RTL on the same bench: one core, memory answering in 10 clocks.</p>
+    <table>
+      <tr><th></th><th>tinygpu</th><th>beyond-tinygpu</th></tr>
+      <tr><td>Blocks in the core at once</td><td>1</td><td>2, one per warp; the 4 ALUs are shared</td></tr>
+      <tr><td>Instruction fetch</td><td>Every instruction from program memory, every time</td><td>32-line cache; the next instruction fetched while this one runs</td></tr>
+      <tr><td>Branches</td><td>Every thread follows thread 0</td><td>Each thread has its own program counter</td></tr>
+      <tr><td>Clocks for the ball</td><td><b>30,849</b></td><td><b>4,907</b>, 6.3× fewer</td></tr>
+      <tr><td>Clocks only fetching</td><td>72.4%</td><td>6.4%</td></tr>
+      <tr><td>ALU slots used</td><td>2.9%</td><td>18.3%</td></tr>
+      <tr><td>Wrong pixels</td><td><b>46</b> of 255</td><td>0</td></tr>
+    </table>
+  </div>
+</div>
+<div class="t" id="nextp">
+  <h2>What beyond-tinygpu still leaves out</h2>
+  <p>Each removes a limit that's still there with every feature on. Modern GPUs have all of them. The first four are worked out on the ball or a small variant, not built; the numbers are arithmetic on measured clocks.</p>
+  <div class="grid">
+    <div class="c"><h3>Memory coalescing</h3><p>A block's four stores go to four neighbouring bytes, so they could go as one request. The ball's 255 store requests would become 64: 704 busy clocks on one data channel instead of 2,805.</p><p class="gpu">Modern GPUs merge a warp's neighbouring addresses into one memory transaction.</p><span class="tag">worked out, not built</span></div>
+    <div class="c"><h3>Wider blocks</h3><p>One fetched instruction serves every thread in the block. At 8 threads instead of 4, block 10's fetch clocks per pixel drop from 94 to 47. The ALUs, registers and load-store units double.</p><p class="gpu">An NVIDIA warp is 32 threads, running one instruction together.</p><span class="tag">worked out, not built</span></div>
+    <div class="c"><h3>Multiply-add</h3><p>rd = rd + rs × rt in one instruction. The ball goes from 25 instructions to 23, and from 15 to 13 on the ALUs. It needs a third register read port and an adder after the multiplier.</p><p class="gpu">Shader cores are built around a fused multiply-add.</p><span class="tag">worked out, not built</span></div>
+    <div class="c"><h3>Shared memory and barriers</h3><p>Blurring the ball, each thread loads its pixel and both neighbours: 12 loads for a block of 4. With a shared tile and a barrier, the block loads 6 pixels once, then every thread reads them.</p><p class="gpu">Each block gets a small fast memory its threads share, and a barrier to wait for each other.</p><span class="tag">worked out, not built</span></div>
+    <div class="c"><h3>Data cache</h3><p>Every load still goes to data memory. The tumour classifier's 11,154 loads and stores need at least 27,885 clocks at latency 10, however many warps are waiting.</p><p class="gpu">GPUs cache data at several levels.</p><span class="tag">measured limit</span></div>
+    <div class="c"><h3>Warps inside a block</h3><p>Here a warp is a whole block, so a block that's waiting can't be hidden by its own threads.</p><p class="gpu">Real GPUs split a large block into many 32-thread warps and schedule them separately.</p><span class="tag">not built</span></div>
+  </div>
+  <div class="foot">Next on the list: measure pipelining on all nine programs, add memory coalescing, and submit the layout for manufacturing. github.com/Feranno/beyond-tinygpu</div>
+</div>
+<div class="t" id="cap"><div class="h"></div><div class="s"></div></div>
+<div class="t" id="nav"><button id="prev" aria-label="Back">Back</button><div class="bar"></div><span class="num"></span><button id="next" aria-label="Next">Next</button></div>
+</div>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<script type="module">
+import * as THREE from "three";
+import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
+const FW = 1920, FH = 1080;
+const $ = (id) => document.getElementById(id);
+const fitFrame = () => { const s = Math.min(innerWidth / FW, innerHeight / FH); $("frame").style.transform = `scale(${s}) translate(-50%, -50%)`; };
+fitFrame(); addEventListener("resize", fitFrame);
+const J = async (u) => (await fetch(u)).json();
+const [SEC, REGS, PARTS, HI, HI2, RUN, PBOX, TINY] = await Promise.all(["section", "regs", "parts", "hires", "hires2", "run", "partbox", "run_tiny"].map((n) => J(`assets/${n}.json`)));
+const W = 1378.16, H = 225.76;
+const [wx0, wy0, wx1, wy1] = SEC.window, WW = wx1 - wx0, WH = wy1 - wy0, YC = SEC.ycut;
+const fmt = (n) => Math.round(n).toLocaleString("en-US");
+const ease = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const lerp = (a, b, k) => a + (b - a) * k;
+
+// ---------- renderer ----------
+const renderer = new THREE.WebGLRenderer({ canvas: $("gl"), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(FW, FH, false);
+renderer.setClearColor(0x05090e);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.38;
+const camera = new THREE.PerspectiveCamera(30, FW / FH, 0.01, 1e6); camera.up.set(0, 0, 1);
+const key = new THREE.DirectionalLight(0xfff4e6, 2.4); key.position.set(-0.7, -1, 1.2); scene.add(key);
+const rim = new THREE.DirectionalLight(0x8fd8ff, 1.0); rim.position.set(0.8, 0.5, 0.5); scene.add(rim);
+const front = new THREE.DirectionalLight(0xeaf3ff, 1.1); front.position.set(0.15, -1, 0.12); scene.add(front);
+scene.add(new THREE.HemisphereLight(0xcfe3f0, 0x0b1218, 0.35));
+const loader = new THREE.TextureLoader();
+const tex = (src, srgb = true) => new Promise((ok) => loader.load(src, (t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; ok(t); }));
+
+// ---------- 2D ----------
+const flat = (map, x0, y0, x1, y1, z, order, opts = {}) => {
+  const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, opacity: 0, ...opts });
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), m);
+  p.position.set((x0 + x1) / 2, (y0 + y1) / 2, z); p.renderOrder = order; scene.add(p); return p;
+};
+// the die in two halves, each under the 8,192 px texture limit of most GPUs
+const DM = 6891 / 10;                                        // the split, in um (13,782 px at 10 px/um)
+const dieL = flat(await tex("assets/die-0.jpg"), 0, 0, DM, H, 0, 0), dieR = flat(await tex("assets/die-1.jpg"), DM, 0, W, H, 0, 0);
+const die = { set opacity(v) { for (const p of [dieL, dieR]) { p.material.opacity = v; p.visible = v > 0.003; } } };
+const TY0 = -330, TW = 508.76;
+const dieTiny = flat(await tex("assets/die-tiny.jpg"), 0, TY0, TW, TY0 + H, 0, 0);
+const hires = flat(await tex("assets/hires.jpg"), ...HI.region, 0.002, 1);
+const hires2 = flat(await tex("assets/hires2.jpg"), ...HI2.region, 0.003, 2);
+const dim = flat(null, -2000, -2000, W + 2000, H + 2000, 0.004, 3, { color: 0x05090e });
+const PCOL = { regfile: "#00d1ff", alu: "#ffd400", icache: "#4d7dff", fetch: "#ff2e9a", thread: "#b45cff", control: "#5cff8a", mem: "#ff6a3d" };
+const PNAME = { regfile: "Register files", alu: "ALUs", icache: "Instruction cache", fetch: "Fetchers and decoders", thread: "Program counters and load-store units", control: "Scheduler and control", mem: "Memory controllers, dispatcher, pins" };
+const parts = {};
+for (const [g, c] of Object.entries(PCOL)) parts[g] = flat(await tex(`assets/part-${g}.png`, false), 0, 0, W, H, 0.006, 4, { color: c });
+function boxes(list, color) {
+  const g = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, opacity: 0 }), list.length);
+  const m = new THREE.Matrix4();
+  list.forEach((r, i) => { const [a, b, c, d] = r.box; m.compose(new THREE.Vector3((a + c) / 2, (b + d) / 2, 0.01), new THREE.Quaternion(), new THREE.Vector3(c - a, d - b, 1)); g.setMatrixAt(i, m); });
+  g.renderOrder = 5; scene.add(g); return g;
+}
+const isR5 = (r) => r.w === 0 && r.t === 0 && r.r === 5;
+const R5 = REGS.regs.filter(isR5);
+const bR5 = boxes(R5, "#ffffff"), bT0 = boxes(REGS.regs.filter((r) => r.w === 0 && r.t === 0 && !isR5(r)), "#00d1ff"), bRest = boxes(REGS.regs.filter((r) => !(r.w === 0 && r.t === 0)), "#00d1ff");
+const r5box = R5.reduce((b, r) => [Math.min(b[0], r.box[0]), Math.min(b[1], r.box[1]), Math.max(b[2], r.box[2]), Math.max(b[3], r.box[3])], [1e9, 1e9, -1e9, -1e9]);
+
+// ---------- 3D cross-section ----------
+function extrude(polys, z0, z1) {
+  const pos = [];
+  const push = (...v) => pos.push(...v.flat());
+  for (const q of polys) {
+    let pts = q.map(([x, y]) => new THREE.Vector2(x + wx0, y + wy0));
+    if (pts.length < 3) continue;
+    if (THREE.ShapeUtils.isClockWise(pts)) pts.reverse();
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(pts, [])) {
+      push([pts[a].x, pts[a].y, z1], [pts[b].x, pts[b].y, z1], [pts[c].x, pts[c].y, z1]);
+      push([pts[a].x, pts[a].y, z0], [pts[c].x, pts[c].y, z0], [pts[b].x, pts[b].y, z0]);
+    }
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], n = pts[(i + 1) % pts.length];
+      if (p.distanceTo(n) < 1e-6) continue;
+      push([p.x, p.y, z0], [n.x, n.y, z0], [n.x, n.y, z1]);
+      push([p.x, p.y, z0], [n.x, n.y, z1], [p.x, p.y, z1]);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+const Z = { bulk: [-2.4, -1.4], well: [-1.4, -0.32], act: [-0.32, 0], imp: [-0.13, 0.0015], gox: [0, 0.012], poly: [0.012, 0.192],
+  licon: [0, 0.9361], li1: [0.9361, 1.0361], mcon: [1.0361, 1.3761], met1: [1.3761, 1.7361], via1: [1.7361, 2.0061],
+  met2: [2.0061, 2.3661], via2: [2.3661, 2.7861], met3: [2.7861, 3.6311] };
+const M = (o) => new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 1, ...o });
+const SI_P = new THREE.Color("#4f5a64"), SI_N = new THREE.Color("#a0661f");
+const MAT = {
+  si: M({ color: SI_P, metalness: 0.3, roughness: 0.4 }),
+  sti: M({ color: "#3fd0ff", metalness: 0, roughness: 0.05, clearcoat: 1, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
+  nplus: M({ color: "#1e90ff", roughness: 0.4, emissive: "#0a3a80", emissiveIntensity: 0.4 , polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
+  pplus: M({ color: "#ff9d1e", roughness: 0.4, emissive: "#803a00", emissiveIntensity: 0.4 , polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
+  gox: M({ color: "#ffffff", roughness: 0.2, emissive: "#ffffff", emissiveIntensity: 0.4 , polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
+  poly: M({ color: "#ff3d2e", metalness: 0.1, roughness: 0.45, emissive: "#5a0a00", emissiveIntensity: 0.3 }),
+  contact: M({ color: "#d8dde3", metalness: 1, roughness: 0.25 }),
+  li1: M({ color: "#b388ff", metalness: 0.6, roughness: 0.35 }),
+  met1: M({ color: "#2f7dff", metalness: 0.85, roughness: 0.25 }),
+  met2: M({ color: "#ff2e9a", metalness: 0.85, roughness: 0.25 }),
+  met3: M({ color: "#00e5ff", metalness: 0.85, roughness: 0.25 }),
+};
+const PIECES = [ // name, polygons key, z, material, how it arrives
+  ["bulk", null, Z.bulk, "si"], ["pregion", "pregion", Z.well, "si"], ["nwell", "nwell", Z.well, "si"],
+  ["act_p", "act_p", Z.act, "si"], ["act_n", "act_n", Z.act, "si"], ["trench", "sti", Z.act, "si", "etch"], ["sti", "sti", Z.act, "sti", "grow"],
+  ["nplus", "nplus", Z.imp, "nplus", "fade"], ["ntap", "ntap", Z.imp, "nplus", "fade"], ["pplus", "pplus", Z.imp, "pplus", "fade"], ["ptap", "ptap", Z.imp, "pplus", "fade"],
+  ["gox", "gate", Z.gox, "gox", "fade"], ["poly", "poly", Z.poly, "poly", "drop"],
+  ["licon", "licon", Z.licon, "contact", "grow"], ["li1", "li1", Z.li1, "li1", "drop"], ["mcon", "mcon", Z.mcon, "contact", "grow"], ["met1", "met1", Z.met1, "met1", "drop"],
+  ["via1", "via1", Z.via1, "contact", "grow"], ["met2", "met2", Z.met2, "met2", "drop"], ["via2", "via2", Z.via2, "contact", "grow"], ["met3", "met3", Z.met3, "met3", "drop"]];
+const NAMES = PIECES.map((p) => p[0]);
+const WINQ = (cut) => [[[0, cut ? YC : 0], [WW, cut ? YC : 0], [WW, WH], [0, WH]]];
+const S3 = { full: {}, cut: {} };
+for (const v of ["full", "cut"]) for (const [name, key, z, mat, how] of PIECES) {
+  const m = MAT[mat].clone();
+  const mesh = new THREE.Mesh(extrude(key ? SEC[v][key] : WINQ(v === "cut"), z[0], z[1]), m);
+  if (v === "cut" && ["nplus", "ntap", "pplus", "ptap"].includes(name)) mesh.position.y = -0.004;   // implants sit a hair proud of the cut face, so they never flicker against it
+  mesh.visible = false; mesh.renderOrder = 10; scene.add(mesh);
+  S3[v][name] = { mesh, m, z, how, base: MAT[mat], isWell: name === "nwell" || name === "act_n" };
+}
+const GLASS = {};
+for (const v of ["full", "cut"]) {
+  const y0 = v === "cut" ? YC : 0;
+  const m = new THREE.MeshPhysicalMaterial({ color: "#d4f1ff", transparent: true, opacity: 0, roughness: 0.05, clearcoat: 1, depthWrite: false });
+  const g = new THREE.Mesh(new THREE.BoxGeometry(WW - 0.004, WH - y0 - 0.004, 1), m);
+  g.position.set(wx0 + WW / 2, wy0 + y0 + (WH - y0) / 2 + 0.002, 0.5); g.renderOrder = 6; g.visible = false; scene.add(g); GLASS[v] = { g, m };
+}
+const flopOutline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false }));
+{ const [a, b, c, d] = SEC.flop; flopOutline.position.set(wx0 + (a + c) / 2, wy0 + (b + d) / 2, 0.6); flopOutline.scale.set(c - a, d - b, 1.4); }
+flopOutline.renderOrder = 20; scene.add(flopOutline);
+const gateMarks = [];
+for (const [kind, list] of Object.entries(SEC.flop_gates)) for (const [a, b, c, d] of list) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(c - a + 0.06, d - b + 0.06, 0.24), new THREE.MeshBasicMaterial({ color: kind === "nmos" ? "#4fc3ff" : "#ffb340", transparent: true, opacity: 0, depthTest: false, toneMapped: false }));
+  m.position.set(wx0 + (a + c) / 2, wy0 + (b + d) / 2, 0.1); m.renderOrder = 21; scene.add(m); gateMarks.push(m);
+}
+const [ta, tb, tc, td] = SEC.transistor;
+const TX = wx0 + (ta + tc) / 2, TY = wy0 + YC;
+const channel = new THREE.Mesh(new THREE.BoxGeometry(tc - ta, td - tb, 0.014), new THREE.MeshBasicMaterial({ color: "#7ff0ff", transparent: true, opacity: 0, toneMapped: false }));
+channel.position.set(TX, wy0 + (tb + td) / 2, -0.009); channel.renderOrder = 7; scene.add(channel);
+const FX = wx0 + WW / 2, FY = wy0 + WH / 2;
+
+// ---------- cameras ----------
+const hf = Math.tan(15 * Math.PI / 180) * FW / FH;
+const top = (cx, cy, width) => ({ at: [cx, cy, 0], d: width / 2 / hf, az: -90, el: 89.95 });
+const dieView = top(W / 2, -48, 1500);
+const runView = top(W / 2, -88, 1440);
+const cmpView = top(1526, -463, 3392);
+const sec = (d, az, el, at = [FX, TY + 1.5, -0.4]) => ({ at, d, az, el });
+
+// ---------- the steps ----------
+// Each step sets what it changes; everything else carries over from the step before.
+const ALL3D = Object.fromEntries(NAMES.map((n) => [n, n === "trench" ? 0 : 1]));
+const NONE3D = Object.fromEntries(NAMES.map((n) => [n, ["bulk", "pregion", "nwell", "act_p", "act_n", "trench"].includes(n) ? 1 : 0]));
+const P = PARTS;
+const lab = (text, at, dx, dy) => ({ text, at, dx, dy });
+const cutAt = (x, z) => [x, TY - 0.006, z];
+const partCam = (g) => { const [a, b, c, d] = PBOX[g], w = Math.min(1500, Math.max(520, (c - a) * 1.12, (d - b) * 1.778 * 1.9)); return top((a + c) / 2, (b + d) / 2 - w / 1.778 * 0.13, w); };
+const partStep = (g, s) => ({ ch: "The GPU's parts", cam: partCam(g), set: { die: 1, dim: 0.95, r5: 0, t0: 0, rest: 0, parts: { [g]: 1 } }, legend: g, dur: 0.8,
+  h: PNAME[g], s });
+const STEPS = [
+  { ch: "The layout", cam: dieView, set: { die: 1 }, scale: 1, h: "beyond-tinygpu, laid out as a chip",
+    s: "1,378 × 226 µm of SkyWater's 130 nm process, through Tiny Tapeout. Every line here is a real wire from the layout: metal 2 in pink, metal 3 in cyan, the metal 4 power straps in gold. It passes Tiny Tapeout's checks; it hasn't been manufactured." },
+  { ch: "The layout", cam: top(1243.61, 98, 110), scale: 1, h: "51,173 standard cells, in rows 2.72 µm tall",
+    s: `${fmt(P.logic_cells)} of them do logic. The rest are filler, decoupling-capacitor, well-tap and antenna-diode cells.` },
+  { ch: "The layout", cam: top(FX, FY - 1, 19), set: { hires: 1, hires2: 1 }, scale: 1, dur: 1.4, h: "All the layers, 16 µm across",
+    s: "Diffusion in green, polysilicon in red, local interconnect in violet, metal 1 in blue, then metals 2 to 4. Vias are white. In the middle: one flip-flop, holding bit 0 of register R5 for thread 0 of warp 0." },
+  { ch: "From layout to silicon", cam: { at: [FX, FY, 0.8], d: 24, az: -72, el: 42 }, set: { k3: 1, front: 1, L: ALL3D, glass: 3.6311, glassO: 0.14, nk: 1 }, dur: 1.5,
+    h: "The same 16 × 9 µm in three dimensions", s: "Every shape is a polygon from the layout, at the thickness SkyWater gives for its layer." },
+  { ch: "Front end of line: the transistors", cam: sec(19, -78, 20), set: { front: 0, L: NONE3D, glass: 0, glassO: 0, nk: 0, die: 0, hires: 0, hires2: 0 }, dur: 1.6,
+    h: "Cut through one transistor, strip it to bare silicon", s: "What's left is a p-type silicon wafer. Everything is built into and on top of its polished surface.",
+    labels: [lab("p-type silicon", cutAt(FX - 1.5, -1.2), 80, -160)] },
+  { ch: "Front end of line: the transistors", cam: sec(16, -82, 16), set: { L: { trench: 0 } }, h: "Etch shallow trenches",
+    s: "Trenches are etched into the silicon around every area that will hold a transistor.", labels: [lab("trench", cutAt(wx0 + 1.1, -0.2), 120, -150)] },
+  { ch: "Front end of line: the transistors", set: { L: { sti: 1 } }, h: "Fill them with oxide: shallow trench isolation",
+    s: "The oxide keeps neighbouring transistors from conducting into each other. The silicon left standing is the active area.", labels: [lab("oxide", cutAt(wx0 + 1.1, -0.12), 120, -150)] },
+  { ch: "Front end of line: the transistors", cam: sec(14, -86, 22, [FX, TY + 2, -0.5]), set: { nk: 1 }, h: "Implant the n-well",
+    s: "Ions turn the silicon n-type where PMOS transistors will go; NMOS stay in p-type silicon. The colour marks doping, which you can't see.", labels: [lab("n-well", [FX, wy0 + WH - 0.5, -0.9], 140, -120)] },
+  { ch: "Front end of line: the transistors", cam: sec(10, -80, 26, [TX + 0.4, TY + 1.2, -0.1]), set: { L: { gox: 1, poly: 1 } }, h: "Gate oxide, then polysilicon",
+    s: "A thin oxide is grown and polysilicon patterned on top. Where a poly line crosses an active area, it is a transistor's gate.", labels: [lab("polysilicon gate", [TX, TY, 0.15], 120, -150)] },
+  { ch: "Front end of line: the transistors", set: { L: { nplus: 1, ntap: 1, pplus: 1, ptap: 1 } }, h: "Implant sources and drains",
+    s: "n+ beside NMOS gates, p+ beside PMOS gates. The gate blocks the implant beneath it, so source and drain line up with it on their own.", labels: [lab("n+", [TX + 0.45, TY - 0.006, -0.06], 150, -120)] },
+  { ch: "Front end of line: the transistors", cam: { at: [TX, TY + 0.2, -0.02], d: 2.2, az: -86, el: 13 }, dur: 1.3, h: "One NMOS transistor",
+    s: `Gate ${(tc - ta).toFixed(2)} µm long, ${(td - tb).toFixed(2)} µm wide. Source and drain are n+ silicon; between them, under the gate, p-type silicon that won't conduct.`,
+    labels: [lab("gate", [TX, TY - 0.006, 0.14], -220, -150), lab("gate oxide", [TX + 0.05, TY - 0.006, 0.006], 220, -170), lab("source", [TX - 0.33, TY - 0.006, -0.06], -200, 120), lab("drain", [TX + 0.33, TY - 0.006, -0.06], 200, 110)] },
+  { ch: "Front end of line: the transistors", set: { channel: 1 }, h: "Switch it on",
+    s: "A positive voltage on the gate pulls electrons into a thin channel beneath it, and current can flow from drain to source. Take the voltage away and the channel is gone.",
+    labels: [lab("channel (drawn, not to scale)", [TX, TY - 0.006, -0.016], 40, 190), lab("gate", [TX, TY - 0.006, 0.14], -220, -150)] },
+  { ch: "Back end of line: the wiring", cam: sec(12, -76, 28, [FX, TY + 2, 0.4]), set: { channel: 0, glass: 0.9361, glassO: 0.2, L: { licon: 1 } }, dur: 1.3, h: "Insulate, polish, contact",
+    s: "Glass covers the transistors and is polished flat. Contacts are etched down to sources, drains and gates and filled with metal.", labels: [lab("contact", [FX - 1.2, wy0 + WH * 0.7, 0.6], 140, -110)] },
+  { ch: "Back end of line: the wiring", set: { glass: 1.0361, L: { li1: 1 } }, h: "Local interconnect",
+    s: "The first wiring layer, 0.1 µm thick, joins transistors inside a cell.", labels: [lab("local interconnect", [FX + 1, wy0 + WH * 0.75, 1.0], 140, -110)] },
+  { ch: "Back end of line: the wiring", cam: sec(15, -66, 32, [FX, TY + 2.2, 1.2]), set: { glass: 1.7361, L: { mcon: 1, met1: 1 } }, h: "Metal 1, 0.36 µm thick",
+    s: "Left to right: the power rails along every row of cells, and short connections between neighbouring cells." },
+  { ch: "Back end of line: the wiring", cam: sec(17, -60, 34, [FX, TY + 2.2, 1.6]), set: { glass: 2.3661, L: { via1: 1, met2: 1 } }, h: "Metal 2, 0.36 µm thick",
+    s: "At right angles to metal 1. A route turns a corner by stepping through a via to the next layer." },
+  { ch: "Back end of line: the wiring", cam: sec(21, -56, 36, [FX, TY + 2.2, 1.8]), set: { glass: 3.6311, L: { via2: 1, met3: 1 } }, h: "Metal 3, 0.845 µm thick",
+    s: "Thicker, for longer routes. Metal 4 above it carries the power grid; it doesn't cross this patch." },
+  { ch: "Up the abstraction", cam: { at: [FX, FY, 0.3], d: 18, az: -86, el: 64 }, set: { front: 1, glassO: 0, beol: 0, flop: 1 }, dur: 1.0, h: "Those transistors make one standard cell",
+    s: `A D flip-flop, sky130_fd_sc_hd__dfxtp_2: ${SEC.flop_gates.nmos.length + SEC.flop_gates.pmos.length} transistors, ${SEC.flop_gates.pmos.length} PMOS (orange) and ${SEC.flop_gates.nmos.length} NMOS (blue). On each rising clock edge it stores one bit.` },
+  { ch: "Up the abstraction", cam: top((r5box[0] + r5box[2]) / 2, (r5box[1] + r5box[3]) / 2 - 18, (r5box[2] - r5box[0]) * 1.9), set: { k3: 0, flop: 0, die: 1, hires: 1, hires2: 0, dim: 0.55, r5: 1 }, scale: 1, dur: 1.4,
+    h: "Eight flip-flops make one 8-bit register", s: "These eight are R5 of thread 0. The placer put each bit near the logic it feeds, not side by side." },
+  { ch: "Up the abstraction", cam: dieView, set: { hires: 0, t0: 1, dim: 0.75 }, h: "Thread 0's register file: 128 flip-flops", s: "16 registers of 8 bits." },
+  { ch: "Up the abstraction", set: { rest: 1 }, h: "Every register file: 1,024 flip-flops", s: "16 registers × 8 bits × 4 threads per warp × 2 warps." },
+  partStep("regfile", "16 registers of 8 bits for each of the 8 threads, and the multiplexers that read them."),
+  partStep("alu", "Four ALUs for ADD, SUB, MUL, DIV and CMP, shared by both warps: one warp uses them each clock. Traced from the register files to each thread's result."),
+  partStep("icache", "32 lines in front of program memory. An instruction already in the cache is answered in one clock instead of two bytes over the pins."),
+  partStep("fetch", "One fetcher and one decoder per warp. Each warp fetches its next instruction while the current one runs."),
+  partStep("thread", "A program counter and a load-store unit for each thread. With its own program counter, a thread can follow its side of a branch."),
+  partStep("control", "The scheduler steps each warp through fetch, decode, request, wait, execute and update, and picks which warp gets the ALUs."),
+  partStep("mem", "Program and data memory stay with the host and arrive one byte at a time over Tiny Tapeout's pins."),
+  { ch: "Run the ball", cam: runView, set: { r5: 0, t0: 0, rest: 0, dim: 0.9, parts: {}, run: 1, clock: 1 }, legend: null, dur: 0.9,
+    h: "The program: shade a ball", s: "25 instructions, run by 255 threads at once, one per pixel. Blocks of four threads; two warps on one core. Every step from here is a clock of the RTL simulation." },
+  { ch: "Run the ball", set: { clock: 10 }, h: "Clocks 2–18: fetch, from outside the chip",
+    s: "Both warps need instruction 0. The cache is empty, so it comes from program memory over the pins: the fetcher, the cache and the memory controller light up." },
+  { ch: "Run the ball", set: { clock: 19 }, h: "Clock 19: decode", s: "Warp 0's decoder turns the 16-bit instruction into control signals. Warp 1 is still fetching." },
+  { ch: "Run the ball", set: { clock: 20 }, h: "Clock 20: request", s: "Warp 0 reads its operands from the register files: %blockIdx and %blockDim for each of its four threads." },
+  { ch: "Run the ball", set: { clock: 22 }, h: "Clock 22: execute", s: "The four ALUs multiply, one thread each. Warp 1 is a clock behind, so the ALUs are free for it next clock." },
+  { ch: "Run the ball", set: { clock: 23 }, h: "Clock 23: update", s: "Each thread writes its result into R0 and moves its program counter. Warp 1 now has the ALUs." },
+  { ch: "Run the ball", set: { clock: 1030, strip: 1 }, h: "Two warps, taking turns", s: "Clocks 1,000 to 1,060. Each column is a clock; the bottom row marks clocks when the ALUs compute. While one warp fetches or waits, the other can execute." },
+  { ch: "Run the ball", set: { strip: 0, clock: 1, play: 1 }, h: "The whole ball", s: "Press play, or drag through the clocks. Pixels appear as each thread stores its result.", playStep: true },
+  { ch: "Run the ball", set: { clock: RUN.clocks, play: 0 }, h: `${fmt(RUN.clocks)} clocks, every pixel right`,
+    s: "ALUs used in 18.3% of their slots. tiny-gpu's design, one block at a time and no cache, took 30,849 clocks with them busy 2.9% of the time. Simulation, with memory answering in 10 clocks; the chip's pins would be slower." },
+  { ch: "Side by side", cam: cmpView, set: { run: 0, play: 0, dim: 0, cmp: 1, tiny: 1 }, panel: 1, dur: 1.0, h: "", s: "" },
+  { ch: "What's next", cam: cmpView, set: { cmp: 0, die: 0, tiny: 0, next: 1 }, panel: 1, h: "", s: "" },
+];
+// resolve each step's full state from the ones before it
+const ZERO = { k3: 0, front: 1, L: Object.fromEntries(NAMES.map((n) => [n, 0])), glass: 0, glassO: 0, nk: 0, beol: 1, channel: 0, flop: 0,
+  die: 0, tiny: 0, cmp: 0, next: 0, hires: 0, hires2: 0, dim: 0, parts: Object.fromEntries(Object.keys(PCOL).map((g) => [g, 0])), r5: 0, t0: 0, rest: 0, run: 0, clock: 1, strip: 0, play: 0 };
+const STATES = [];
+let cur = structuredClone(ZERO), cam = STEPS[0].cam;
+for (const s of STEPS) {
+  const n = structuredClone(cur);
+  for (const [k, v] of Object.entries(s.set ?? {})) {
+    if (k === "L") Object.assign(n.L, v);
+    else if (k === "parts") { for (const g in n.parts) n.parts[g] = 0; Object.assign(n.parts, v); }
+    else n[k] = v;
+  }
+  if (s.cam) cam = s.cam;
+  n.cam = cam; STATES.push(n); cur = n;
+}
+
+// ---------- drawing a state ----------
+function mixState(a, b, k) {
+  const out = {};
+  for (const key in b) {
+    if (key === "cam") continue;
+    if (typeof b[key] === "object") { out[key] = {}; for (const kk in b[key]) out[key][kk] = lerp(a[key][kk], b[key][kk], k); }
+    else out[key] = key === "clock" ? (b.clock < a.clock || Math.abs(b.clock - a.clock) > 50 ? b.clock : Math.round(lerp(a.clock, b.clock, k))) : lerp(a[key], b[key], k);
+  }
+  const ca = a.cam, cb = b.cam;
+  out.cam = { at: ca.at.map((v, j) => lerp(v, cb.at[j], k)), d: Math.exp(lerp(Math.log(ca.d), Math.log(cb.d), k)), az: lerp(ca.az, cb.az, k), el: lerp(ca.el, cb.el, k) };
+  return out;
+}
+const proj = (p) => { const v = new THREE.Vector3(...p).project(camera); return [(v.x + 1) / 2 * FW, (1 - v.y) / 2 * FH]; };
+const STAGES = ["F", "D", "R", "W", "E", "U"], SNAME = { F: "fetch", D: "decode", R: "request", W: "wait", E: "execute", U: "update" };
+const MATH = new Set([2, 3, 4, 5, 6]);
+const opOf = (pc) => RUN.src[pc].split(" ")[0];
+const isMath = (pc) => ["ADD", "SUB", "MUL", "DIV", "CMP"].includes(opOf(pc));
+// which parts a warp is using in a clock
+function using(c, w) {
+  const [st, pc, act, pfs] = RUN.w[c - 1][w], miss = RUN.miss[c - 1][w];
+  const u = {};
+  if (st === 1) { u.fetch = 1; u.icache = 1; if (miss) u.mem = 1; }
+  if (pfs) { u.fetch = Math.max(u.fetch ?? 0, 0.35); u.icache = Math.max(u.icache ?? 0, 0.35); }
+  if (st === 2) u.fetch = 1;
+  if (st === 3) { u.regfile = 1; if (opOf(pc) === "STR") u.thread = 1; }
+  if (st === 4 && opOf(pc) === "STR") { u.thread = 1; u.mem = 1; }
+  if (st === 5) { if (isMath(pc)) u.alu = 1; u.thread = Math.max(u.thread ?? 0, 0.5); }
+  if (st === 6) { u.regfile = 1; u.thread = 1; }
+  if (st >= 1 && st <= 6) u.control = 0.2;
+  return u;
+}
+// activity, smoothed over the last few clocks while playing so the parts don't strobe
+function activity(c, span) {
+  const a = {};
+  for (let i = Math.max(1, c - span + 1); i <= c; i++) for (const w of [0, 1]) for (const [g, v] of Object.entries(using(i, w))) a[g] = (a[g] ?? 0) + v / span;
+  for (const g in a) a[g] = Math.min(1, span > 1 ? a[g] * 2.2 : a[g] / (a[g] > 1 ? a[g] : 1));
+  return a;
+}
+// run panel content
+$("src").innerHTML = RUN.src.map((l, i) => `<div data-pc="${i}"><span class="m w0">W0</span><span class="m w1">W1</span><span class="pc">${String(i).padStart(2, " ")}</span>${l}</div>`).join("");
+const srcRows = [...$("src").children];
+for (const w of [0, 1]) $("w" + w).innerHTML = `<span style="color:${w ? "#ff8a3d" : "#00d1ff"}">warp ${w}</span>` + STAGES.map((s) => `<span class="st" data-s="${s}">${SNAME[s]}</span>`).join("");
+$("used").innerHTML = Object.keys(PCOL).map((g) => `<span data-g="${g}"><i style="background:${PCOL[g]}"></i>${PNAME[g].replace("Program counters and load-store units", "PCs and load-store units").replace("Memory controllers, dispatcher, pins", "Memory controllers, pins")}</span>`).join("");
+const ballCtx = $("ball").getContext("2d");
+function drawRun(c, playing) {
+  c = Math.max(1, Math.min(RUN.clocks, Math.round(c)));
+  const act = activity(c, playing ? 24 : 1);
+  $("used").querySelectorAll("span").forEach((el) => el.classList.toggle("on", (act[el.dataset.g] ?? 0) > 0.3));
+  for (const w of [0, 1]) {
+    const [st, pc, act] = RUN.w[c - 1][w];
+    const L = STAGES[st - 1];
+    $("w" + w).querySelectorAll(".st").forEach((el) => {
+      const on = el.dataset.s === L;
+      el.classList.toggle("on", on); el.style.background = on ? (w ? "#ff8a3d" : "#00d1ff") : "";
+    });
+    srcRows.forEach((r, i) => { r.querySelector(".w" + w).style.visibility = st >= 1 && st <= 6 && i === pc ? "visible" : "hidden"; });
+  }
+  srcRows.forEach((r, i) => r.classList.toggle("cur0", RUN.w[c - 1].some(([st, pc]) => st >= 1 && st <= 6 && pc === i)));
+  const px = ballCtx.createImageData(16, 16);
+  let n = 0;
+  for (let i = 0; i < 256; i++) {
+    const on = RUN.done[i] !== null && RUN.done[i] <= c; if (on) n++;
+    const v = RUN.pix[i];
+    const col = on ? [v, v, v] : [20, 24, 28];
+    px.data.set([...col, 255], i * 4);
+  }
+  ballCtx.putImageData(px, 0, 0);
+  $("sclk").textContent = fmt(c); $("spix").textContent = `${n} / 255`;
+  $("pbar").firstElementChild.style.width = (100 * n / 255) + "%";
+  $("salu").textContent = (100 * RUN.alu[c - 1] / (4 * c)).toFixed(1) + "%";
+  if (!$("scrub").matches(":active")) $("scrub").value = c;
+}
+// the two-warp strip, clocks 1000 to 1060
+function drawStrip() {
+  const g = $("strip").getContext("2d"), from = 1000, n = 60, cw = 1300 / n, rh = 84;
+  g.clearRect(0, 0, 1300, 300); g.font = "500 22px Inter"; g.textAlign = "center"; g.textBaseline = "middle";
+  for (const w of [0, 1]) for (let i = 0; i < n; i++) {
+    const [st, pc] = RUN.w[from + i - 1][w]; const L = STAGES[st - 1];
+    if (!L) continue;
+    const exe = L === "E" && isMath(pc);
+    g.fillStyle = exe ? (w ? "#ff8a3d" : "#00d1ff") : L === "W" ? "rgba(255,255,255,.07)" : "rgba(255,255,255,.16)";
+    g.fillRect(i * cw + 1, w * (rh + 10), cw - 2, rh);
+    g.fillStyle = exe ? "#05090e" : "#cfe0e4"; g.fillText(L, i * cw + cw / 2, w * (rh + 10) + rh / 2);
+  }
+  for (let i = 0; i < n; i++) {
+    const on = [0, 1].some((w) => { const [st, pc] = RUN.w[from + i - 1][w]; return st === 5 && isMath(pc); });
+    g.fillStyle = on ? "#ffd400" : "rgba(255,255,255,.06)"; g.fillRect(i * cw + 1, 2 * (rh + 10) + 6, cw - 2, 36);
+  }
+}
+drawStrip();
+
+let playClock = 1, playing = false, lastT = 0;
+// the race: both designs at the same clock rate
+let raceClock = 0, racing = false;
+const RSPEED = 3000;
+$("rspd").textContent = `${RSPEED.toLocaleString("en-US")} clocks a second, the same for both`;
+$("rp").onclick = () => { if (raceClock >= TINY.clocks) raceClock = 0; racing = !racing; $("rp").textContent = racing ? "Pause" : "Play both"; };
+const WRONG = new Set(TINY.wrong);
+function drawBall(cv, run, c, wrong) {
+  const g = cv.getContext("2d"), k = 12; let n = 0;
+  g.fillStyle = "#0b0f13"; g.fillRect(0, 0, 192, 192);
+  for (let i = 0; i < 256; i++) {
+    const on = run.done[i] !== null && run.done[i] <= c; if (!on) continue; n++;
+    const v = run.pix[i], x = (i % 16) * k, y = Math.floor(i / 16) * k;
+    g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, k, k);
+    if (wrong && wrong.has(i)) { g.strokeStyle = "#ff3b30"; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, k - 2, k - 2); }
+  }
+  return n;
+}
+function drawRace(c) {
+  const c1 = Math.min(c, TINY.clocks), c2 = Math.min(c, RUN.clocks);
+  const n1 = drawBall($("b1"), TINY, c1, WRONG), n2 = drawBall($("b2"), RUN, c2, null);
+  $("c1").textContent = fmt(c1); $("c2").textContent = fmt(c2);
+  $("p1").style.width = 100 * n1 / 255 + "%"; $("p2").style.width = 100 * n2 / 255 + "%";
+  const w = TINY.wrong.filter((i) => TINY.done[i] !== null && TINY.done[i] <= c1).length;
+  $("n1").textContent = c1 >= TINY.clocks ? `clocks, done · ${w} pixels wrong (red)` : `clocks · ${n1} / 255 pixels` + (w ? ` · ${w} wrong` : "");
+  $("n2").textContent = c2 >= RUN.clocks ? "clocks, done · every pixel right" : `clocks · ${n2} / 255 pixels`;
+}
+const SPEED = 300;       // clocks per second while playing
+$("pp").onclick = () => { playing = !playing; if (playClock >= RUN.clocks) playClock = 1; $("pp").textContent = playing ? "Pause" : "Play"; };
+$("scrub").oninput = (e) => { playClock = +e.target.value; playing = false; $("pp").textContent = "Play"; };
+$("spd").textContent = `${SPEED} clocks a second`;
+
+function draw(s, step, k, tNow) {
+  const c = s.cam, az = c.az * Math.PI / 180, el = c.el * Math.PI / 180;
+  camera.position.set(c.at[0] + c.d * Math.cos(el) * Math.cos(az), c.at[1] + c.d * Math.cos(el) * Math.sin(az), c.at[2] + c.d * Math.sin(el));
+  camera.lookAt(...c.at); camera.near = Math.max(0.005, c.d / 200); camera.far = c.d * 30 + 100; camera.updateProjectionMatrix();
+  // 2D
+  const show = (o, v) => { o.material.opacity = v; o.visible = v > 0.003; };
+  const no3d = 1 - s.k3;
+  die.opacity = s.die * (s.k3 > 0.999 ? 0 : 1); show(dieTiny, s.tiny); show(hires, s.hires * no3d); show(hires2, s.hires2 * no3d); show(dim, s.dim);
+  // parts: in the run, lit by what the warps are using this clock
+  let act = null;
+  if (s.run > 0.001) {
+    const clk = step.playStep || (STEPS[stepIdx].playStep) ? playClock : s.clock;
+    act = activity(Math.round(clk), playing ? 24 : 1);
+  }
+  for (const g in parts) show(parts[g], Math.max(s.parts[g] * 0.98, act ? (act[g] ?? 0) * s.run * 0.98 : 0));
+  show(bR5, s.r5 * 0.85); show(bT0, s.t0 * 0.95); show(bRest, s.rest * 0.9);
+  // 3D
+  for (const v of ["full", "cut"]) {
+    const vk = (v === "full" ? s.front >= 0.5 : s.front < 0.5) * s.k3;
+    for (const [name, P3] of Object.entries(S3[v])) {
+      const p = s.L[name];
+      let o = p * vk;
+      if (["licon", "li1", "mcon", "met1", "via1", "met2", "via2", "met3"].includes(name)) o *= s.beol;
+      const mesh = P3.mesh; mesh.position.z = 0; mesh.scale.z = 1;
+      const kk = Math.max(0.001, p);
+      if (P3.how === "drop") mesh.position.z = (1 - p) * 1.0;
+      if (P3.how === "grow") { mesh.scale.z = kk; mesh.position.z = P3.z[0] * (1 - kk); }
+      if (P3.how === "etch") { mesh.scale.z = kk; mesh.position.z = P3.z[1] * (1 - kk); o = Math.min(o, p > 0.02 ? vk : 0); }
+      P3.m.opacity = o * P3.base.opacity; mesh.visible = o > 0.004;
+      P3.m.depthWrite = o > 0.5; P3.m.transparent = o * P3.base.opacity < 0.995;
+      if (P3.isWell) P3.m.color.copy(SI_P).lerp(SI_N, s.nk);
+    }
+    const gt = s.glass, gk = s.glassO * (v === "full" ? s.front >= 0.5 : s.front < 0.5) * s.k3;
+    GLASS[v].g.visible = gt > 0.01 && gk > 0.003; GLASS[v].g.scale.z = Math.max(0.001, gt); GLASS[v].g.position.z = 0.002 + gt / 2; GLASS[v].m.opacity = gk;
+  }
+  channel.material.opacity = s.channel * (0.6 + 0.3 * Math.sin(tNow * 4)); channel.visible = s.channel > 0.01;
+  flopOutline.material.opacity = s.flop; for (const m of gateMarks) { m.material.opacity = s.flop * 0.9; m.visible = s.flop > 0.01; }
+  renderer.render(scene, camera);
+  // overlays
+  $("run").style.opacity = s.run; $("run").classList.toggle("on", s.run > 0.5);
+  $("strip").style.display = s.strip > 0.5 ? "block" : "none";
+  $("note").style.display = s.strip > 0.5 ? "none" : "block";
+  $("play").classList.toggle("on", !!STEPS[stepIdx].playStep && k >= 1);
+  if (s.run > 0.001) drawRun(STEPS[stepIdx].playStep ? playClock : s.clock, playing);
+  $("cmp").style.opacity = s.cmp; $("cmp").classList.toggle("on", s.cmp > 0.5);
+  $("nextp").style.opacity = s.next; $("nextp").classList.toggle("on", s.next > 0.5);
+  if (s.cmp > 0.001) {
+    const at = (x, y, el) => { const [px, py] = proj([x, y, 0]); el.style.left = px + "px"; el.style.top = py + 10 + "px"; };
+    at(0, 0, $("dl2")); { const [px, py] = proj([TW + 40, TY0 + H, 0]); $("dl1").style.left = px + "px"; $("dl1").style.top = py + "px"; }
+    drawRace(raceClock);
+  }
+  // scale bar
+  const pxPerUm = FH / (2 * c.d * Math.tan(15 * Math.PI / 180));
+  const want = 200 / pxPerUm, steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
+  const L = steps.find((x) => x >= want * 0.6) ?? 500;
+  $("scale").querySelector("span").textContent = `${L} µm`; $("scale").querySelector("i").style.width = L * pxPerUm + "px";
+  $("scale").style.opacity = c.el > 80 && STEPS[stepIdx].scale ? 1 : 0;
+  // labels
+  for (const l of labelEls) {
+    const [x, y] = proj(l.at); l.el.style.left = x + "px"; l.el.style.top = y + "px";
+    l.el.style.opacity = k >= 1 ? 1 : 0;
+  }
+}
+
+// ---------- step control ----------
+let stepIdx = 0, from = STATES[0], fromT = 0, dur = 0.01, labelEls = [];
+const bar = $("nav").querySelector(".bar");
+bar.innerHTML = STEPS.map((s, i) => `<i class="${i && s.ch !== STEPS[i - 1].ch ? "ch" : ""}"></i>`).join("");
+function words() {
+  const s = STEPS[stepIdx];
+  const CH = [...new Set(STEPS.map((x) => x.ch))];
+  $("chapter").innerHTML = `<small>${CH.indexOf(s.ch) + 1} of ${CH.length}</small>${s.ch}`;
+  $("cap").querySelector(".h").textContent = s.h; $("cap").querySelector(".s").textContent = s.s;
+  $("cap").style.opacity = 1; $("chapter").style.opacity = 1;
+  const runOn = STATES[stepIdx].run > 0.5;
+  $("cap").style.bottom = runOn ? "132px" : "132px";
+  $("cap").style.width = runOn ? "1180px" : "1180px";
+  if (s.panel) $("cap").style.opacity = 0;
+  if (runOn) { $("note").innerHTML = `<b style="font-weight:500">${s.h}</b><br>${s.s}`; $("cap").style.opacity = 0; }
+  const g = s.legend;
+  if (g) {
+    $("legend").innerHTML = `<div class="n" style="color:${PCOL[g]}">${P[g].share}%</div><div class="l">of the logic area · ${fmt(P[g].cells)} cells</div>`;
+    $("legend").style.opacity = 1;
+  } else $("legend").style.opacity = 0;
+  bar.querySelectorAll("i").forEach((el, i) => el.classList.toggle("on", i <= stepIdx));
+  $("nav").querySelector(".num").textContent = `${stepIdx + 1} / ${STEPS.length}`;
+  $("labels").innerHTML = ""; labelEls = [];
+  for (const l of s.labels ?? []) {
+    const el = document.createElement("div"); el.className = "lab"; el.style.opacity = 0;
+    el.innerHTML = `<div class="ln"></div><span>${l.text}</span>`; $("labels").append(el);
+    const sp = el.querySelector("span"), ln = el.querySelector(".ln");
+    requestAnimationFrame(() => { sp.style.left = l.dx + (l.dx < 0 ? -sp.offsetWidth : 0) + "px"; sp.style.top = l.dy - 18 + "px"; });
+    ln.style.width = Math.hypot(l.dx, l.dy) + "px"; ln.style.transform = `rotate(${Math.atan2(l.dy, l.dx)}rad)`;
+    labelEls.push({ el, at: l.at });
+  }
+}
+function go(i, instant = false) {
+  i = Math.max(0, Math.min(STEPS.length - 1, i));
+  const now = performance.now() / 1000;
+  from = current(now);
+  stepIdx = i; fromT = now; dur = instant ? 0.001 : (STEPS[i].dur ?? 0.7) * 0.75;
+  if (STEPS[i].ch === "Side by side" && !instant) { raceClock = 0; racing = true; $("rp").textContent = "Pause"; }
+  if (STEPS[i].playStep) { playClock = 1; playing = false; $("pp").textContent = "Play"; }
+  else playing = false;
+  words();
+}
+function current(now) { const k = ease((now - fromT) / dur); return mixState(from, STATES[stepIdx], k); }
+$("next").onclick = () => go(stepIdx + 1); $("prev").onclick = () => go(stepIdx - 1);
+addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); go(stepIdx + 1); }
+  if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); go(stepIdx - 1); }
+  if (e.key === "Home") go(0);
+});
+const Q = new URLSearchParams(location.search);
+go(+(Q.get("step") ?? 1) - 1, true);
+function frame() {
+  const now = performance.now() / 1000;
+  if (racing) { raceClock = Math.min(TINY.clocks, raceClock + (now - lastT) * RSPEED); if (raceClock >= TINY.clocks) { racing = false; $("rp").textContent = "Play again"; } }
+  if (playing) { playClock = Math.min(RUN.clocks, playClock + (now - lastT) * SPEED); if (playClock >= RUN.clocks) { playing = false; $("pp").textContent = "Play"; } }
+  lastT = now;
+  const k = Math.min(1, (now - fromT) / dur);
+  draw(current(now), STEPS[stepIdx], k, now);
+  requestAnimationFrame(frame);
+}
+frame();
+window.goStep = (i) => go(i, true);
+
+
+window.ready = true;
+</script>
+</body></html>

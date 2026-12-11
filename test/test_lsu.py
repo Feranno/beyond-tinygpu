@@ -1,4 +1,4 @@
-"""Unit tests for rtl/lsu.sv (exercise 2).
+"""Unit tests for rtl/lsu.sv.
 
 A small memory model answers the LSU's requests after a chosen number of
 cycles, the same way the data memory controller will.

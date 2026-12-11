@@ -12,7 +12,7 @@ if not launch.exists(): sys.exit(f"No program called {name}. Choose from: " + ",
 num = lambda h: int(h, 16) - (1 << 32) * (int(h, 16) >> 31)          # show big values as negative numbers
 import tempfile
 with tempfile.TemporaryDirectory() as t:
-    exe = sim.build(sim.HERE.parent / "solutions/rtl", sim.Path(t) / "gpu.vvp", DW=32, AW=16)
+    exe = sim.build(sim.HERE.parent / "rtl", sim.Path(t) / "gpu.vvp", DW=32, AW=16)
     _, clocks, lines = sim.run(exe, launch, n)
 print(f"{'clock':>6} {'line':>4}  {'instruction':30}" + "".join(f"{'thread ' + str(i):>13}" for i in range(4)))
 for l in lines:

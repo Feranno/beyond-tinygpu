@@ -1,158 +1,68 @@
 # beyond-tinygpu
 
-A small GPU in SystemVerilog that rebuilds tiny-gpu's design, then measures what four real-GPU features buy back.
+A small GPU in SystemVerilog that rebuilds [tiny-gpu](https://github.com/adam-maj/tiny-gpu)'s design, adds four of the features it leaves out (an instruction cache, branch divergence, warps and pipelining), and measures what each one buys.
 
-Built with 12 SystemVerilog modules and 52 cocotb tests, plus nine real programs with saved outputs and clock counts.
+**[Step through the chip →](https://feranno.github.io/projects/beyond-tinygpu/step/)**
 
-Two more modules add an instruction cache, branch divergence, pipelining and warps, each behind a switch. A one-core version is laid out as a chip for Tiny Tapeout: 509 × 226 µm of SkyWater's 130 nm process.
+[![The two-warps layout, coloured by layer](docs/img/walkthrough.jpg)](https://feranno.github.io/projects/beyond-tinygpu/step/)
 
-## Table of Contents
+The walkthrough starts at the layout and goes down to one transistor. It comes back up to the GPU's parts, then runs a 25-instruction shader through them clock by clock, next to tiny-gpu's design. Every shape comes from the layout file, and every clock from a simulation of `rtl/`.
 
-- [Overview](#overview)
+On that shader, a shaded ball of 255 pixels on one core with memory answering in 10 clocks:
+
+| | tiny-gpu's design | two warps |
+|---|---|---|
+| Clocks | 30,849 | 4,907 (6.3× fewer) |
+| Wrong pixels | 46 | 0 |
+| ALUs busy | 2.9% | 18.3% |
+| Clocks with no warp past `FETCH` | 72.4% | 6.4% |
+| Layout, SkyWater 130 nm | 509 × 226 µm, 7,174 logic cells | 1,378 × 226 µm, 17,063 logic cells |
+
+Both layouts pass Tiny Tapeout's checks. Neither has been manufactured.
+
+## Contents
+
 - [The design, briefly](#the-design-briefly)
 - [Where the clocks go](#where-the-clocks-go)
 - [How we know the numbers are right](#how-we-know-the-numbers-are-right)
 - [What each feature buys](#what-each-feature-buys)
 - [What's still left out](#whats-still-left-out)
 - [Run it](#run-it)
-- [Next steps](#next-steps)
-
-# Overview
-
-If you want to learn how a GPU is put together, [tiny-gpu](https://github.com/adam-maj/tiny-gpu) is the clearest place to start.
-
-It stops where the interesting trade-offs begin.
-
-Its last section names the features real GPUs add: caches, warp scheduling, branch divergence and pipelining.
-
-It explains each in a paragraph, but none of them are finished, so none of them are measured.
-
-That's a structural limit of any minimal design: you can't see what a feature buys without running the same programs with it and without it.
-
-This is why I built `beyond-tinygpu`.
-
-> [!IMPORTANT]
->
-> **beyond-tinygpu** rebuilds tiny-gpu's design one tested module at a time, then adds four of the features it leaves out, each behind a switch.
->
-> With every switch off, the GPU is built from `core.sv`, a core that follows tiny-gpu's design. Below, that's what "tiny-gpu's design" means. Every number is a before-and-after on the same programs, one change at a time.
-
-It keeps tiny-gpu's architecture and its 11-instruction ISA, with the same opcodes.
-
-It leaves out graphics hardware, data caches and shared memory, as tiny-gpu does, because the core ideas don't need them.
-
-The headline is one number.
-
-On tiny-gpu's design, the ALUs do arithmetic in 5 to 8% of clocks when memory is fast, and 2 to 3% when it's slow.
-
-This README answers three questions about that number:
-
-1. **[Where do the clocks go?](#where-the-clocks-go)** What the core does in the other 92 to 98%.
-2. **[How do we know the numbers are right?](#how-we-know-the-numbers-are-right)** What every measurement has to pass before it counts.
-3. **[What does each feature buy?](#what-each-feature-buys)** Clocks and ALU use, before and after each one.
-
-First, just enough of the design to follow them.
+- [What's in the repo](#whats-in-the-repo)
 
 # The design, briefly
 
 ![beyond-tinygpu architecture](docs/img/architecture.svg)
 
-beyond-tinygpu runs one kernel at a time.
+It keeps tiny-gpu's architecture and its 11-instruction ISA, with the same opcodes. Like tiny-gpu, it has no graphics hardware, data caches or shared memory.
 
-To launch one, the host loads program memory and data memory, writes the thread count into the **device control register**, then holds `start` high until the GPU raises `done`.
+To launch a kernel, the host loads program and data memory, writes the thread count into the **device control register**, and holds `start` until the GPU raises `done`.
 
-The GPU has two cores, a dispatcher that feeds them, and two memory controllers that connect them to memory.
-
-This section covers only the parts that the four features change. The [reference](docs/reference.md) has the rest, including the full instruction encoding.
-
-## Dispatcher
-
-The dispatcher cuts the threads into **blocks** of four and hands each block to a free core.
-
-A launch of 10 threads becomes three blocks: 4, 4 and the last 2.
+The **dispatcher** cuts the threads into **blocks** of four and hands each block to a free core. 10 threads become blocks of 4, 4 and 2.
 
 ![Threads, blocks and cores](docs/img/blocks.svg)
 
-## Memory controllers
-
-Program memory holds instructions and data memory holds numbers. Both sit outside the GPU, in the testbench.
-
-Every request uses a two-wire **valid/ready handshake**: the asker holds `valid` and the address steady, and memory raises `ready` for one clock when it's done.
+Every memory request uses a **valid/ready handshake**: the asker holds `valid` and the address, and memory raises `ready` for one clock when it's done. The memory controllers queue the requests: eight threads share four data channels, and both cores share one program channel. The lower-numbered requester wins a tie.
 
 ![The valid/ready handshake](docs/img/handshake.svg)
 
-Memory serves only a fixed number of requests at once, but every thread can ask at the same time.
+Each **core** runs one block of four threads. One scheduler, fetcher and decoder serve the block. Each thread has its own registers, ALU, load-store unit and program counter. The shared parts are why threads move together; the per-thread parts are why they hold different numbers.
 
-The memory controllers queue them: eight threads share four data channels, and both cores share one program channel.
+R13 to R15 are read-only and tell each thread who it is (`%blockIdx`, `%blockDim`, `%threadIdx`), so a kernel finds its element as `blockIdx × blockDim + threadIdx`.
 
-When two units ask at once, the lower-numbered one wins. Production arbiters usually rotate priority instead, so no requester waits forever.
+On a branch, tiny-gpu's design follows thread 0, assuming every thread lands on the same line. When they don't, the others silently compute the wrong thing. That's where the ball's 46 wrong pixels come from.
 
-Real controllers also do **memory coalescing**, merging requests for neighbouring addresses into one trip. Here every request travels alone.
-
-## Core
-
-Each core runs one block of four threads at a time.
-
-One scheduler, one fetcher and one decoder serve the whole block.
-
-Each thread has its own register file, ALU, load-store unit and program counter.
-
-The shared parts are why threads move together. The per-thread parts are why they can hold different numbers.
-
-### Fetcher
-
-The fetcher reads the instruction at the program counter from program memory.
-
-It fetches every instruction again for every block, and both cores' fetchers wait on the one program channel. The [instruction cache](#instruction-cache) removes those trips.
-
-### Scheduler
-
-The scheduler steps the block through six stages for every instruction, waiting in each as long as it needs.
-
-It runs one block to completion before the core takes another. **Warp scheduling** lets another block use the core while this one waits; see [Warps](#warps).
-
-### Register file
-
-Each thread has 16 registers. R0 to R12 are for the kernel's own use.
-
-R13 to R15 are read-only and tell the thread who it is: `%blockIdx`, `%blockDim` and `%threadIdx`.
-
-A kernel uses them to find its own element: `i = blockIdx * blockDim + threadIdx`. For thread 1 of block 2, that's 2 × 4 + 1 = 9.
-
-### Program counter
-
-By default, the program counter moves to the next instruction.
-
-On `BRnzp` it jumps if the flags saved by the last `CMP` match the condition. _This is how loops and conditionals are implemented._
-
-tiny-gpu's design assumes every thread lands on the same next instruction, and follows thread 0. That's a naive assumption for the sake of simplicity.
-
-In real GPUs, threads that take different sides of a branch split apart. That's **branch divergence**; see [Divergence](#divergence).
-
-### The rest
-
-- **Decoder**: turns a 16-bit instruction into a control word in one clock.
-- **ALU**: one per thread, for `ADD`, `SUB`, `MUL`, `DIV` and `CMP`. Arithmetic is unsigned and wraps around.
-- **Load-store unit**: one per thread, for `LDR` and `STR`. The block can't move on until every thread's load or store is done.
+The [reference](docs/reference.md) has the full instruction encoding and parameters.
 
 # Where the clocks go
 
-Each core runs every instruction through six stages:
-
-1. `FETCH` - Read the instruction at the program counter from program memory.
-2. `DECODE` - Turn it into a control word.
-3. `REQUEST` - Read the registers, and start any load or store.
-4. `WAIT` - Wait until every thread's load or store has finished.
-5. `EXECUTE` - The ALUs calculate, and each program counter works out the next line.
-6. `UPDATE` - Write the registers and flags, and move the program counter.
+The scheduler steps each instruction through six stages, one instruction at a time, each finished before the next starts:
 
 ![The six stages](docs/img/stages.svg)
 
-The stages run one instruction at a time, each finished before the next starts. That keeps the control simple.
+`FETCH` reads the instruction, `DECODE` turns it into control signals, `REQUEST` reads registers and starts any load or store, `WAIT` waits for every thread's memory access, `EXECUTE` is when the ALUs compute, and `UPDATE` writes the results.
 
-It resembles the microcode steps of an 8-bit breadboard CPU. The difference is that one set of control signals drives four threads at once.
-
-Here is what that costs. These are the first four instructions of the Mandelbrot program, one line per instruction:
+Here are the first four instructions of the Mandelbrot program:
 
 ```
  clock line  instruction                        thread 0     thread 1     thread 2     thread 3
@@ -162,57 +72,19 @@ Here is what that costs. These are the first four instructions of the Mandelbrot
     41    3  DIV R2, R0, R1                            0            0            0            0
 ```
 
-Each instruction takes 10 clocks, and the ALUs work in one of them, during EXECUTE.
+Each takes 10 clocks, and the ALUs work in one of them.
 
-The share of ALU-clocks spent on arithmetic is the **ALU utilization**: arithmetic operations done, divided by clocks × 8 ALUs.
+The share of ALU-clocks spent on arithmetic is the **ALU utilization**. On the nine programs below it's 5 to 8% when memory answers at once (**latency 0**), and 2 to 3% when memory takes 10 extra clocks (**latency 10**), which is closer to a real chip.
 
-Across the nine programs below, it's 5 to 8% at **latency 0**, and 2 to 3% at **latency 10**.
-
-Latency is the number of clocks memory takes beyond the fastest possible. Latency 0 is fast memory; latency 10 is closer to a real chip, where memory is slow.
-
-_Most of a core's clocks go to getting ready to compute, not computing._
-
-Each feature below goes after one reason for that. First, though, the numbers have to be trustworthy.
+_Most of a core's clocks go to getting ready to compute._ Three of the four features go after one reason each.
 
 # How we know the numbers are right
 
-A speedup means nothing if the faster run gives a different answer.
+A speedup means nothing if the faster run gives a different answer, so every number here comes from a run that has to match a saved answer exactly.
 
-So every number in this README comes from a run that has to match a saved answer exactly.
+**Unit tests.** Each module has a cocotb test file, 52 tests in all. The tests for parts that wait on others randomize the memory timing, so a part that only works with one exact delay fails.
 
-## The unit tests
-
-Each module has its own cocotb test file, 52 tests in all. `make solutions` runs them against the working design.
-
-They use an 8-bit build. The tests for parts that wait on others (the load-store unit, the memory controller, the dispatcher and the whole GPU) randomize the timing, so a part that only works with one exact delay fails.
-
-The GPU test runs this kernel on 8 threads, with memory taking a random 0 to 3 extra clocks per request. Every thread runs the same code, and finds its own element from the three read-only registers:
-
-```asm
-; Vector add: C[i] = A[i] + B[i]. A at 0..7, B at 8..15, C at 16..23.
-
-    MUL   R0, %blockIdx, %blockDim   ; i = blockIdx * blockDim
-    ADD   R0, R0, %threadIdx         ;   + threadIdx
-
-    CONST R1, 0                      ; base address of A
-    CONST R2, 8                      ; base address of B
-    CONST R3, 16                     ; base address of C
-
-    ADD   R4, R1, R0                 ; address of A[i]
-    LDR   R4, R4                     ; R4 = A[i]
-    ADD   R5, R2, R0                 ; address of B[i]
-    LDR   R5, R5                     ; R5 = B[i]
-    ADD   R6, R4, R5                 ; R6 = A[i] + B[i]
-    ADD   R7, R3, R0                 ; address of C[i]
-    STR   R7, R6                     ; C[i] = R6
-    RET
-```
-
-A second kernel, `kernels/times3_loop.asm`, adds a loop with `CMP` and `BRn`. Every thread loops the same number of times, so it runs correctly on tiny-gpu's design.
-
-## The nine programs
-
-Two small kernels prove the parts connect. These nine programs show the GPU doing real work:
+**Nine programs.** Each has a saved input, output and clock count in `programs/runs/`. A run passes only if every output word and the clock count match.
 
 | Program | Threads | Instructions |
 |---|---|---|
@@ -226,40 +98,24 @@ Two small kernels prove the parts connect. These nine programs show the GPU doin
 | Draw the Mandelbrot fractal | 3,456 | 51 |
 | Encrypt data (XTEA) | 8 | 73 |
 
-They use a 32-bit build with 16-bit addresses, at latency 0 or 10. Every clock count from here on uses this setup.
+They use a 32-bit build with 16-bit addresses. XTEA is the outside check: it's a published cipher with a published test value, so one wrong bit of arithmetic changes the whole output.
 
-Each run's program, input, output and clock count are saved in `programs/runs/`.
+**Two simulators.** Icarus Verilog and Verilator give the same output words and clock counts on all 20 launches.
 
-A run passes only if every output word and the clock count match the saved run.
-
-XTEA is the outside check. It's a published cipher with a published test value, so one wrong bit of arithmetic anywhere changes the whole output.
-
-The same SystemVerilog also runs in a second simulator, Verilator. It gives the same output words and clock counts as Icarus Verilog on all 20 launches.
-
-## On a chip layout
-
-A one-core, four-thread version is wrapped in Tiny Tapeout's 24 pins, on the [`tinytapeout`](https://github.com/Feranno/beyond-tinygpu/tree/tinytapeout) branch.
-
-Its cocotb tests play the host, serve memory one byte at a time through the pins, and run the vector-add kernel.
-
-GitHub Actions turns it into a layout that passes Tiny Tapeout's checks: 509 × 226 µm, filling 3 × 2 tiles. It hasn't been sent for manufacturing yet.
-
-With the numbers checked, each feature can be switched on and measured.
+**The walkthrough's run.** The two-warps layout was built from a separately written warp core. `rtl/` with the same switches matches its recorded state on every one of the 4,907 clocks.
 
 # What each feature buys
 
-Three of the four features cut a kind of waiting. The fourth, divergence, fixes wrong answers.
+Each feature is a switch on `gpu.sv`, built in `rtl/sm.sv` and `rtl/icache.sv`:
 
-| Feature | Switch on `gpu.sv` | Where it goes | What it fixes |
-|---|---|---|---|
-| Instruction cache | `ICACHE_LINES` | One per core, between its fetchers and the program memory controller | Fetching the same instructions again for every block |
-| Divergence | `DIVERGE` | The scheduler reads every thread's next PC, runs the lowest, and masks the rest | Wrong answers after an `if` |
-| Warps | `WARPS` | Registers, PCs, load-store units, a fetcher and a decoder per warp; the ALUs stay shared | ALUs idle while a block fetches, decodes or waits |
-| Pipelining | `PIPELINE` | The fetcher fetches the next instruction while this one waits and executes | The fetcher idle while the ALUs work |
+| Feature | Switch | What it fixes |
+|---|---|---|
+| Instruction cache | `ICACHE_LINES` | Fetching the same instructions again for every block |
+| Divergence | `DIVERGE` | Wrong answers when threads take different sides of a branch |
+| Warps | `WARPS` | ALUs idle while a block fetches, decodes or waits |
+| Pipelining | `PIPELINE` | The fetcher idle while the ALUs work |
 
-They live in `solutions/rtl/sm.sv` and `solutions/rtl/icache.sv`.
-
-The first three are measured on all nine programs by `python3 programs/beyond.py`. Each row adds one change to the row above:
+`python3 programs/beyond.py` measures the first three on all nine programs. Each row adds one change to the row above:
 
 | Mandelbrot | Clocks, latency 0 | ALUs busy | Clocks, latency 10 | ALUs busy |
 |---|---|---|---|---|
@@ -269,79 +125,43 @@ The first three are measured on all nine programs by `python3 programs/beyond.py
 | + 2 warps | 1,199,827 | 17.6% | 1,272,201 | 16.6% |
 | + 4 warps | 603,789 | 34.9% | 654,522 | 32.2% |
 
-Together, these three run Mandelbrot 4.4 times faster at latency 0, and 10.5 times faster at latency 10.
-
-Pipelining is measured separately, on Game of Life; see [Pipelining](#pipelining).
+Together they run Mandelbrot 4.4 times faster at latency 0, and 10.5 times faster at latency 10.
 
 ## Instruction cache
 
-**The wait:** tiny-gpu's design fetches every instruction from program memory, every time, for every block.
+tiny-gpu's design fetches every instruction from program memory, every time, for every block, and both cores queue on one program channel.
 
-Both cores share one program channel, so their fetches queue, and at latency 10 each fetch is slow.
+The cache keeps each core's recent instructions across blocks, and answers a repeat fetch in 1 clock. On Mandelbrot, program memory reads drop from 520,992 to 102.
 
-**The fix:** the instruction cache keeps each core's recent instructions, one per line, across blocks. A repeat fetch is answered in 1 clock.
+That saves 6 to 10% of clocks at latency 0, and cuts them by 2.1 to 2.9 times at latency 10, because fetch was where the waiting was.
 
-**Measured:** on Mandelbrot, program memory reads drop from 520,992 to 102.
-
-At latency 0 that saves 6 to 10% of clocks across the nine programs.
-
-At latency 10 it cuts them by 2.1 to 2.9 times, because fetch was where the waiting was. Mandelbrot's ALUs go from 3.1% busy to 8.3%.
-
-A cache smaller than the loop doesn't help. With 32 lines instead of 64, the 68-instruction edge detector evicts its own instructions every pass.
-
-It runs slower than with no cache at all: 997,918 clocks against 841,382 at latency 0, and 2,172,868 against 2,145,132 at latency 10.
-
-The cache removes the fetch trips, but not the clocks the ALUs spend waiting on everything else.
+A cache smaller than the loop doesn't help. With 32 lines instead of 64, the 68-instruction edge detector evicts its own instructions every pass, and runs slower than with no cache: 997,918 clocks against 841,382 at latency 0.
 
 ## Divergence
 
-**The problem:** tiny-gpu's design follows thread 0 at every branch. If another thread should have gone the other way, it silently gets the wrong answer.
+Each thread keeps its own program counter. The block runs the lowest one among its live threads, and threads at another line are masked off, writing nothing, until they catch up.
 
-**The fix:** each thread keeps its own program counter. The block runs the lowest one among its live threads.
+On the nine programs it changes nothing, because their branches already converge. Its point is a program that couldn't run correctly before: `programs/divergent/mandelbrot` lets each pixel stop as soon as it escapes. Without divergence it draws the wrong picture.
 
-Threads at another line are masked off, writing nothing, and catch up later.
-
-**Measured:** on the nine programs it changes nothing, because their branches already converge.
-
-Its point is a program that couldn't run correctly before. `programs/divergent/mandelbrot` lets each pixel stop as soon as it escapes, with a real `if`.
-
-Without divergence, that program draws the wrong picture. With it, the picture is right.
-
-Correctness costs some speed. At latency 0, masked lanes drop ALU use from 7.5% to 6.9%, and the right answer takes 1,108,336 clocks against 1,023,045 for the wrong one.
-
-It's still far faster than the version without the `if`, where every pixel runs the full count: 2,399,485 clocks.
-
-Divergence makes the answers right. The biggest wait is still there: a core with one block can only wait with it.
+Correctness costs some speed: the right answer takes 1,108,336 clocks against 1,023,045 for the wrong one. That's still far faster than running every pixel the full count, 2,399,485 clocks.
 
 ## Warps
 
-**The wait:** tiny-gpu's design runs one block per core. While that block fetches, decodes or waits on memory, its four ALUs sit idle.
+A second core would keep the ALUs busier, but it copies the ALUs too.
 
-**The fix:** a second core would help, but it copies the ALUs too.
+A warp copies only what holds a block's place in the program: registers, program counters, load-store units, a fetcher and a decoder. Several blocks live in a core at once, and each clock one warp that's ready to execute gets the shared ALUs, picked round-robin.
 
-A warp copies what holds a block's place in the program: registers, program counters, load-store units, a fetcher and a decoder. It reuses ALUs that were idle anyway.
+At latency 0, two warps about halve the clocks on eight of the nine programs, and four warps cut them by 3.5 to 4 times. XTEA doesn't speed up: its 8 threads make one block per core, so the extra warp slots have nothing to run.
 
-With warps on, several blocks live in a core at once. Each clock, one warp that's ready to execute gets the ALUs, picked round-robin.
-
-**Measured:** at latency 0, two warps about halve the clocks on eight of the nine programs, and four warps cut them by 3.5 to 4 times.
-
-Mandelbrot's ALUs go from 8.8% busy to 34.9%.
-
-XTEA doesn't speed up at all. Its 8 threads make one block per core, so the extra warp slots have nothing to run.
-
-_A GPU only pays off when the work splits into many more threads than it has ALUs._
-
-Warps cost storage, not arithmetic. In the 32-bit build, each warp adds 16 registers for each of 4 threads, 2,048 bits, for the same 4 ALUs.
+Warps cost storage, not arithmetic. In the 32-bit build each warp adds 2,048 bits of registers for the same 4 ALUs.
 
 Here a warp is a whole 4-thread block. In NVIDIA GPUs a warp is 32 threads, and a block holds many warps.
 
 ## Pipelining
 
-**The wait:** even with the cache, every instruction starts with a fetch, and the fetcher does nothing while the instruction waits and executes.
+The fetcher fetches the next line while this instruction waits and executes. If the warp goes there, it skips `FETCH`; after a taken branch the early fetch is dropped.
 
-**The fix:** the fetcher uses that time to fetch the next line. If the warp does go there, it skips FETCH. After a taken branch, the early fetch was the wrong line, so it's dropped.
-
-**Measured:** on one generation of Game of Life, 1,024 threads at latency 0, by `python3 programs/life/life.py`:
+On one generation of Game of Life, 1,024 threads at latency 0 (`python3 programs/life/life.py`):
 
 | Game of Life | Clocks | ALUs busy |
 |---|---|---|
@@ -350,49 +170,20 @@ Here a warp is a whole 4-thread block. In NVIDIA GPUs a warp is 32 threads, and 
 | + pipelining | 37,872 | 8.8% |
 | + 4 warps | 10,919 | 30.5% |
 
-Pipelining cuts the clocks by 39% on top of the cache. It isn't in `beyond.py` yet, so the nine programs haven't been measured with it.
+It isn't in `beyond.py` yet, so the nine programs haven't been measured with it.
 
 ## Where it stops
 
-A run takes at least as long as its slowest limit allows.
+A run takes at least as long as its slowest limit: clocks per instruction, trips to program memory, or trips to data memory. Each feature removes one, and the next takes over.
 
-There are three: the clocks each instruction takes, trips to program memory, and trips to data memory.
-
-Each feature removes one limit, and the next takes over.
-
-The tumour classifier shows it. At latency 10, going from 2 warps to 4 only takes it from 40,600 clocks to 38,017.
-
-Its 169 threads make 11,154 loads and stores, which share 4 data channels. At 10 extra clocks each, those trips alone need at least 27,885 clocks, however many warps are waiting.
-
-Data memory is now the limit, and none of the four features touch it.
+At latency 10, going from 2 warps to 4 only takes the tumour classifier from 40,600 clocks to 38,017. Its 11,154 loads and stores share 4 data channels, so at 10 extra clocks each they need at least 27,885 clocks, however many warps are waiting. None of the four features touch data memory.
 
 # What's still left out
 
-Each of these removes a limit that's still there once all four features are on.
-
-## Data cache and shared memory
-
-**The limit:** every `LDR` still goes to data memory. That's what holds the tumour classifier back.
-
-Real GPUs cache data at several levels, and give each block **shared memory**, a small fast space its threads read and write together.
-
-## Memory coalescing
-
-**The limit:** four threads loading four neighbouring addresses make four separate trips.
-
-Real GPUs merge them into one, so a block's load costs about one trip instead of four.
-
-## Barriers
-
-**The limit:** without a way to wait for each other, threads can't safely share data, so shared memory can't be used.
-
-Real GPUs provide **barriers**: a thread stops until every thread in its block reaches the same point.
-
-## Warps inside a block
-
-**The limit:** here a warp is a whole block, so a block that's waiting can't be hidden by its own threads.
-
-Real GPUs split a large block into many 32-thread warps and schedule them separately, so one block alone can hide its own memory waits.
+- **Data cache and shared memory.** Every `LDR` still goes to data memory, which is what holds the tumour classifier back.
+- **Memory coalescing.** Four threads loading neighbouring addresses make four trips; real GPUs merge them into one.
+- **Barriers.** Without a way for a block's threads to wait for each other, shared memory can't be used safely.
+- **Warps inside a block.** Here a warp is a whole block, so a waiting block can't be hidden by its own threads.
 
 # Run it
 
@@ -406,31 +197,35 @@ pip install cocotb
 Then, from the repository root:
 
 ```sh
-make solutions                            # the 52 unit tests against the working design
+make test                                 # the 52 unit tests (each file should end FAIL=0)
 python3 programs/watch.py mandelbrot 40   # one program, one instruction at a time
 python3 programs/replay.py                # every output word and clock count, all nine (about 4 min)
 python3 programs/show.py                  # all nine running live in a browser page
+make walkthrough                          # the step-through, at http://localhost:8804
 ```
 
-`make solutions` should end each test file with `FAIL=0`.
+The feature measurements need [Verilator](https://verilator.org): `python3 programs/beyond.py`, and `python3 programs/life/life.py` for pipelining. `sh programs/web/build.sh` compiles the same SystemVerilog to WebAssembly, so the nine programs run in a browser tab.
 
-The GPU test also prints how long each launch took, for example `8 threads finished in 186 cycles`. Test output says cycles; this README says clocks. They're the same thing.
+[`walkthrough/`](walkthrough/README.md) says how each of the walkthrough's assets is made, and how to rebuild them from the layouts.
 
-`watch.py` prints one line per instruction: the clock, the line, the instruction, and the result in each of the first four threads, as in [Where the clocks go](#where-the-clocks-go).
+# What's in the repo
 
-To see all nine without installing anything, open [the live page](https://feranno.github.io/projects/beyond-tinygpu/nine/). It runs the same SystemVerilog compiled to WebAssembly.
+```
+rtl/          the GPU: 12 modules from tiny-gpu's design, plus sm.sv and icache.sv for the four features
+test/         cocotb unit tests, one per module
+asm/          the assembler
+kernels/      small kernels, and ball.asm, the walkthrough's shader
+programs/     the nine programs, their saved runs, beyond.py and the in-browser build
+walkthrough/  the step-through page and the scripts that make its assets
+docs/         reference.md and the diagrams above
+```
 
-The feature measurements need [Verilator](https://verilator.org): `python3 programs/beyond.py` for the nine programs, and `python3 programs/life/life.py` for pipelining.
+The layouts are built in [tt-beyond-tinygpu](https://github.com/Feranno/tt-beyond-tinygpu): `main` is tiny-gpu's design, `two-warps` is the build in the walkthrough.
 
-**Build it yourself:** [`course/`](course/README.md) walks you through writing every module, one tested part at a time. Run `make playground`.
+To build the GPU yourself one tested part at a time, see [beyond-tinygpu-course](https://github.com/Feranno/beyond-tinygpu-course).
 
-Commands, parameters and the full instruction encoding are in the [reference](docs/reference.md).
-
-# Next steps
+## Next steps
 
 - [ ] Add pipelining to `programs/beyond.py`, so all nine programs are measured with it
-- [ ] Submit the Tiny Tapeout layout for manufacturing
 - [ ] Add memory coalescing, and measure it on the same nine programs
-- [ ] Write the lessons for course steps 3 to 16 (steps 1, 2 and 17 have them)
-
-**If you're building it yourself and get stuck, open an issue. I want you to get this running.**
+- [ ] Submit the two-warps layout for manufacturing

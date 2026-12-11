@@ -1,5 +1,5 @@
-// Load/store unit: one per thread.                      EXERCISE 2
-// Guide: docs/exercises/02-lsu.md   Test: make test-lsu
+// Load/store unit: one per thread.
+// Test: make test-lsu
 module lsu
   import gpu_pkg::*;    // shared definitions, e.g. LSU_IDLE (rtl/gpu_pkg.sv)
 #(
@@ -38,6 +38,44 @@ module lsu
   output logic [DATA_BITS-1:0]      lsu_out           // the loaded value (LDR)
 );
 
-  // Write your always_ff block here: the steps are in docs/exercises/02-lsu.md.
+  // IDLE -> REQUESTING -> WAITING -> DONE -> (UPDATE) -> IDLE
+  always_ff @(posedge clk) begin
+    if (reset) begin
+      lsu_state         <= LSU_IDLE;
+      lsu_out           <= '0;
+      mem_read_valid    <= 1'b0;
+      mem_read_address  <= '0;
+      mem_write_valid   <= 1'b0;
+      mem_write_address <= '0;
+      mem_write_data    <= '0;
+    end else if (enable) begin
+      case (lsu_state)
+        LSU_IDLE:
+          if (request && (mem_read_enable || mem_write_enable)) lsu_state <= LSU_REQUESTING;
+        LSU_REQUESTING: begin
+          if (mem_read_enable) begin
+            mem_read_valid   <= 1'b1;
+            mem_read_address <= DATA_ADDR_BITS'(rs_data);
+          end else begin
+            mem_write_valid   <= 1'b1;
+            mem_write_address <= DATA_ADDR_BITS'(rs_data);
+            mem_write_data    <= rt_data;
+          end
+          lsu_state <= LSU_WAITING;
+        end
+        LSU_WAITING:
+          if (mem_read_valid && mem_read_ready) begin
+            mem_read_valid <= 1'b0;
+            lsu_out        <= mem_read_data;
+            lsu_state      <= LSU_DONE;
+          end else if (mem_write_valid && mem_write_ready) begin
+            mem_write_valid <= 1'b0;
+            lsu_state       <= LSU_DONE;
+          end
+        LSU_DONE:
+          if (update) lsu_state <= LSU_IDLE;
+      endcase
+    end
+  end
 
 endmodule

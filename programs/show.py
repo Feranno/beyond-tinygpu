@@ -1,7 +1,6 @@
 """Run the nine programs live on a GPU and step through them in your browser.
 
-  python3 programs/show.py           uses solutions/rtl, opens http://127.0.0.1:8792
-  python3 programs/show.py --mine    uses your GPU in rtl/ (once exercises 1-4 pass)
+  python3 programs/show.py           uses rtl/, opens http://127.0.0.1:8792
   PORT=9000 python3 programs/show.py
 
 Each Run compiles nothing new: the GPU is built once at start-up. A run simulates
@@ -17,8 +16,8 @@ import sim
 STEPS = 120   # instructions recorded for stepping through
 from show_text import T as INFO
 ORDER = list(INFO)
-REPO = sim.HERE.parent if (sim.HERE.parent / "solutions").exists() else sim.HERE.parent / "beyond-tinygpu"
-RTL = REPO / ("rtl" if "--mine" in sys.argv else "solutions/rtl")
+REPO = sim.HERE.parent
+RTL = REPO / "rtl"
 JOBS, LOCK, POOL = {}, threading.Lock(), ThreadPoolExecutor(3)
 EXE = None
 

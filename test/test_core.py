@@ -1,7 +1,4 @@
-"""One core on its own: run one block of a kernel against Python memories.
-
-Needs exercises 1 to 3 (registers, LSU, scheduler).
-"""
+"""One core on its own: run one block of a kernel against Python memories."""
 import sys
 from pathlib import Path
 

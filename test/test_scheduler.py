@@ -1,4 +1,4 @@
-"""Unit tests for rtl/scheduler.sv (exercise 3).
+"""Unit tests for rtl/scheduler.sv.
 
 The test plays the fetcher, LSUs, decoder and PC: it decides when the
 instruction is fetched, when memory is done, and whether it's a RET.

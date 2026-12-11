@@ -1,6 +1,5 @@
 """Whole-GPU tests: assemble a kernel, load memories, launch, check results.
 
-Needs every exercise finished (registers, LSU, scheduler, dispatcher).
 Prints the cycle count of each run.
 """
 import random

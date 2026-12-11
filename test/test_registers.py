@@ -1,4 +1,4 @@
-"""Unit tests for rtl/registers.sv (exercise 1).
+"""Unit tests for rtl/registers.sv.
 
 Built with THREAD_ID=2 (see the top-level Makefile) so %threadIdx is not
 just 0. Each helper drives one strobe for one clock, like the core will.

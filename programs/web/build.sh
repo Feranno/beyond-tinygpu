@@ -4,11 +4,11 @@
 #   sh programs/web/build.sh [OUT]      (default OUT: programs/web/dist)
 #   python3 -m http.server -d programs/web/dist 8000
 #
-# The same SystemVerilog (solutions/rtl + programs/tb.sv) is turned into C++ by Verilator,
+# The same SystemVerilog (rtl/ + programs/tb.sv) is turned into C++ by Verilator,
 # then into WebAssembly by Emscripten. Needs: brew install verilator emscripten.
 set -e
 WEB=$(cd "$(dirname "$0")" && pwd); PROG=$(dirname "$WEB"); REPO=$(dirname "$PROG")
-OUT=${1:-$WEB/dist}; RTL=$REPO/solutions/rtl; OBJ=$(mktemp -d)
+OUT=${1:-$WEB/dist}; RTL=$REPO/rtl; OBJ=$(mktemp -d)
 mkdir -p "$OUT"
 VI=$(verilator --getenv VERILATOR_ROOT)/include
 MODS="gpu_pkg dcr dispatcher mem_controller scheduler fetcher decoder registers alu lsu pc core icache sm gpu"

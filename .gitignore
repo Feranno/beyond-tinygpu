@@ -3,6 +3,12 @@ test/results.xml
 __pycache__/
 *.vcd
 *.fst
-course/sim_build/
-course/results.xml
 programs/web/dist/
+
+# walkthrough: generated, or too large for git (make -C walkthrough fetch or layout)
+walkthrough/page/assets/*.jpg
+walkthrough/layout/builds/
+walkthrough/layout/work/
+walkthrough/trace/sim_build/
+walkthrough/trace/results.xml
+walkthrough/trace/ball_*.json

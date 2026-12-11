@@ -1,5 +1,5 @@
-// Scheduler: one per core.                              EXERCISE 3
-// Guide: docs/exercises/03-scheduler.md   Test: make test-scheduler
+// Scheduler: one per core.
+// Test: make test-scheduler
 module scheduler
   import gpu_pkg::*;    // shared definitions: CORE_IDLE .. CORE_DONE, FETCH_FETCHED
 #(
@@ -20,6 +20,32 @@ module scheduler
   output logic                         done            // 1 = block finished (every thread hit RET)
 );
 
-  // Write your always_ff block here: the steps are in docs/exercises/03-scheduler.md.
+  // FETCH -> DECODE -> REQUEST -> WAIT -> EXECUTE -> UPDATE, one instruction at a time.
+  always_ff @(posedge clk) begin
+    if (reset) begin
+      core_state <= CORE_IDLE;
+      current_pc <= '0;
+      done       <= 1'b0;
+    end else begin
+      case (core_state)
+        CORE_IDLE:    if (start) core_state <= CORE_FETCH;
+        CORE_FETCH:   if (fetcher_state == FETCH_FETCHED) core_state <= CORE_DECODE;
+        CORE_DECODE:  core_state <= CORE_REQUEST;
+        CORE_REQUEST: core_state <= CORE_WAIT;
+        CORE_WAIT:    if (lsu_busy == '0) core_state <= CORE_EXECUTE;
+        CORE_EXECUTE: core_state <= CORE_UPDATE;
+        CORE_UPDATE:
+          if (decoded_ret) begin
+            done       <= 1'b1;
+            core_state <= CORE_DONE;
+          end else begin
+            current_pc <= next_pc;
+            core_state <= CORE_FETCH;
+          end
+        CORE_DONE:    ;
+        default:      core_state <= CORE_IDLE;
+      endcase
+    end
+  end
 
 endmodule

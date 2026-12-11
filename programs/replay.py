@@ -1,7 +1,6 @@
 """Rerun the nine saved programs and check every output word and clock count. Needs only Python and Icarus Verilog.
 
-  python3 programs/replay.py                 on the worked solutions (solutions/rtl)
-  python3 programs/replay.py --mine          on your GPU (rtl/), once exercises 1-4 pass
+  python3 programs/replay.py                 on the GPU in rtl/
   python3 programs/replay.py cancer spikes   only these programs
 """
 import json, sys, tempfile
@@ -11,7 +10,7 @@ import sim
 
 args = sys.argv[1:]
 names = [a for a in args if a[0] != "-"] or sorted(p.name for p in (sim.HERE / "runs").iterdir() if p.is_dir())
-rtl = sim.HERE.parent / ("rtl" if "--mine" in args else "solutions/rtl")
+rtl = sim.HERE.parent / "rtl"
 if (todo := sim.unfinished(rtl)):
     sys.exit("This GPU can't run programs yet:\n  " + "\n  ".join(todo))
 with tempfile.TemporaryDirectory() as t:

@@ -1,0 +1,53 @@
+# The walkthrough
+
+`page/` is the step-through [hosted on feranno.github.io](https://feranno.github.io/projects/beyond-tinygpu/step/): one static page using three.js, in 39 steps across 9 chapters. Arrow keys or space step through it; `?step=N` opens step N.
+
+```sh
+make -C walkthrough serve      # downloads the five layout images, then serves page/ at http://localhost:8804
+```
+
+## Where each asset comes from
+
+Every file in `page/assets/` is made by a script here. Rerunning the scripts reproduces the hosted files byte for byte.
+
+| Asset | Made by | From |
+|---|---|---|
+| `run.json`, `run_tiny.json` | `trace/` (cocotb), then `prep_run.py` | `rtl/` and `kernels/ball.asm` |
+| `die-0.jpg`, `die-1.jpg`, `die-tiny.jpg`, `hires.jpg`, `hires2.jpg` | `layout/render.py` | the GDS of each layout |
+| `regs.json`, `hires.json`, `hires2.json` | `layout/cells.py` | the two-warps GDS and netlist |
+| `section.json` | `layout/section.py` | the two-warps GDS |
+| `part-*.png`, `parts.json`, `partbox.json` | `layout/map.py`, then `layout/parts.py` | the two-warps GDS and netlist |
+
+The five images are 20 MB, so they aren't in git: `make fetch` downloads them, and `make layout` renders them.
+
+### The clock-by-clock run
+
+`trace/trace_top.sv` puts one core of `rtl/gpu.sv` on `fixed_memory.sv`, a memory that answers every request in 10 clocks. `trace.py` launches the ball's 255 threads and records each warp's stage, program counter, active threads, fetch-ahead state and block on every clock. It checks the output against `isa.py`, a 32-line model of the instruction set.
+
+Two builds, with the switches on `gpu.sv`:
+
+- **tiny-gpu's design**: every switch off. 30,849 clocks; 46 of 255 pixels wrong, because it follows thread 0 at the ball's one branch.
+- **two warps**: `WARPS=2`, `ICACHE_LINES=32`, `DIVERGE=1`, `PIPELINE=1`. 4,907 clocks, every pixel right.
+
+```sh
+make -C walkthrough run        # about 10 s with Icarus Verilog
+```
+
+### The layouts
+
+The layouts are built from [tt-beyond-tinygpu](https://github.com/Feranno/tt-beyond-tinygpu) by Tiny Tapeout's GitHub Actions flow, on SkyWater's 130 nm process. `main` is tiny-gpu's design and `two-warps` is the build in the walkthrough.
+
+To rebuild the layout assets:
+
+1. From each branch's Actions run, download the `tt_submission` artifact.
+2. Unzip it into `layout/builds/<main or two-warps>/tt_submission/`, or point `BUILDS` at another folder holding the same structure.
+3. Run:
+
+```sh
+pip install gdstk numpy pillow
+make -C walkthrough layout     # about 20 s
+```
+
+`map.py` sorts every placed cell into a part of the GPU. Cells driving named wires take the wire's part, for example `...thread[2].alu_inst.rs` is the ALU. Cells driving only numbered wires take the majority part of their neighbours in the netlist. The shared ALUs of the two-warps build lost their wire names in synthesis, so `two-warps-override.json` assigns those cells by tracing back from the ALU outputs.
+
+Layer thicknesses in the 3D views (poly 0.18 µm, li1 0.1 µm, met1 and met2 0.36 µm, met3 0.845 µm) come from SkyWater's PDK stack diagram. The heights between layers are matched to that diagram's labels.

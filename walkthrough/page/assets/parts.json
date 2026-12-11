@@ -1,0 +1,39 @@
+{
+ "regfile": {
+  "area": 47493.0,
+  "share": 23.7,
+  "cells": 3109
+ },
+ "alu": {
+  "area": 23073.4,
+  "share": 11.5,
+  "cells": 2637
+ },
+ "icache": {
+  "area": 38712.1,
+  "share": 19.3,
+  "cells": 2827
+ },
+ "fetch": {
+  "area": 11791.3,
+  "share": 5.9,
+  "cells": 1276
+ },
+ "thread": {
+  "area": 18273.8,
+  "share": 9.1,
+  "cells": 1640
+ },
+ "control": {
+  "area": 45630.0,
+  "share": 22.8,
+  "cells": 4163
+ },
+ "mem": {
+  "area": 15120.8,
+  "share": 7.6,
+  "cells": 1400
+ },
+ "logic_area": 200094.4,
+ "logic_cells": 17063
+}

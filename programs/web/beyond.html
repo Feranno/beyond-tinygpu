@@ -36,7 +36,7 @@ code{font-family:var(--code);font-size:.88em;background:#efede7;padding:1px 4px}
 <div class="ex"><div class="t">Exhibit 1 · Clocks to finish each program, as each change is added</div>
 <div class="s">Relative to tiny-gpu's design (100%). Shorter is faster. Every bar is a full run whose output matched the saved one word for word.</div>
 <div class="seg" id="lat"><button data-l="0" class="on">memory answers at once</button><button data-l="10">memory 10 clocks away</button></div>
-<div id="ex1"></div><div class="src">Source: programs/beyond.py; same SystemVerilog (solutions/rtl) with the switches set, simulated with Verilator.</div></div>
+<div id="ex1"></div><div class="src">Source: programs/beyond.py; same SystemVerilog (rtl/) with the switches set, simulated with Verilator.</div></div>
 
 <h2>The fix, one change at a time</h2>
 <div class="find" id="finds"></div>
@@ -50,7 +50,7 @@ code{font-family:var(--code);font-size:.88em;background:#efede7;padding:1px 4px}
 
 <h2>Method and limits</h2>
 <ul id="limits"></ul>
-<p><a href="./">← Nine programs, live</a> · <a href="https://github.com/Feranno/beyond-tinygpu/tree/main/solutions/rtl">the SystemVerilog</a> (<code>sm.sv</code>, <code>icache.sv</code>)</p>
+<p><a href="./">← Nine programs, live</a> · <a href="https://github.com/Feranno/beyond-tinygpu/tree/main/rtl">the SystemVerilog</a> (<code>sm.sv</code>, <code>icache.sv</code>)</p>
 </main>
 <script>
 const $=s=>document.querySelector(s), f=n=>Math.round(n).toLocaleString("en-US"), x=n=>n.toFixed(n<10?1:0)+"×";
@@ -73,7 +73,7 @@ const R=(p,c,l=lat)=>B.programs[p].runs[c+"|"+l];
   [`${Math.min(...u0).toFixed(0)}–${Math.max(...u0).toFixed(0)}%`,`of the time the ALUs do arithmetic on tiny-gpu's design. The rest is fetching, decoding and waiting.`],
   [`${x(med(spNoX(0)))}`,`median speed-up with all three changes (memory answers at once; ${x(med(spNoX(10)))} with memory 10 clocks away). ALUs busy ${Math.min(...u1).toFixed(0)}–${Math.max(...u1).toFixed(0)}%.`]
  ].map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join("");
- $("#works").innerHTML=`Each configuration is the same GPU, <code>solutions/rtl</code>, with three switches: <code>ICACHE_LINES</code>, <code>DIVERGE</code> and <code>WARPS</code>. With all three off it is tiny-gpu's design, and it reproduces the saved clock count of every program exactly (${nine.map(p=>f(R(p,C[0],0).cycles)).slice(0,3).join(", ")} …). With them on, every program still writes the saved output, every word, at both memory speeds. The unit tests still pass. You can rerun all of it below, or with <code>python3 programs/beyond.py</code>.`;
+ $("#works").innerHTML=`Each configuration is the same GPU, <code>rtl/</code>, with three switches: <code>ICACHE_LINES</code>, <code>DIVERGE</code> and <code>WARPS</code>. With all three off it is tiny-gpu's design, and it reproduces the saved clock count of every program exactly (${nine.map(p=>f(R(p,C[0],0).cycles)).slice(0,3).join(", ")} …). With them on, every program still writes the saved output, every word, at both memory speeds. The unit tests still pass. You can rerun all of it below, or with <code>python3 programs/beyond.py</code>.`;
  const st=R("cancer",C[0],0);
  $("#slow").innerHTML=`Take the tumour classifier on tiny-gpu: ${f(st.cycles)} clocks, ${f(st.instr)} instructions issued by each core's warp, and the ALUs busy ${util(st).toFixed(1)}% of the time. One core runs one block; while it fetches the next instruction (${f(st.fetches)} trips to program memory) or waits on a load, nothing else can use its ALUs. When memory is 10 clocks away the same program takes ${f(R("cancer",C[0],10).cycles)} clocks and the ALUs are busy ${util(R("cancer",C[0],10)).toFixed(1)}%. The limit is fetching and waiting, not arithmetic.`;
  const ex1=()=>{$("#ex1").innerHTML=`<table><tr><th>Program</th>${C.map(c=>`<th>${c}</th>`).join("")}<th>speed-up</th></tr>${nine.concat("mandelbrot, with if").map(p=>{const b=R(p,C[0]);return `<tr><td>${title(p)}<div style="color:var(--mute);font-size:12px">${f(B.programs[p].threads)} threads · ${B.programs[p].instructions} instructions</div></td>${C.map((c,i)=>{const r=R(p,c),w=r.cycles/b.cycles*100;return `<td><div class="bar" title="${f(r.cycles)} clocks"><i class="${i?"":"a"}" style="width:${Math.max(2,w*.6)}px"></i><span class="${r.ok?"":"bad"}">${r.ok?Math.round(w)+"%":"wrong"}</span></div></td>`}).join("")}<td class="n">${R(p,last).ok&&b.ok?x(b.cycles/R(p,last).cycles):"–"}</td></tr>`}).join("")}</table>`};

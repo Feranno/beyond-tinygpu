@@ -2,7 +2,7 @@
 
   python3 programs/beyond.py            writes programs/beyond.json, prints a table
 
-Each configuration is the same solutions/rtl, built with Verilator (fast) with different switches.
+Each configuration is the same rtl/, built with Verilator (fast) with different switches.
 Every run must produce the saved output word for word, or it counts as a failure.
 """
 import json, os, re, shutil, subprocess, sys, tempfile, time
@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sim
 
-REPO = sim.HERE.parent; RTL = REPO / "solutions" / "rtl"
+REPO = sim.HERE.parent; RTL = REPO / "rtl"
 CONFIGS = [   # name, switches; each adds one change to the one before
     ("tiny-gpu",              {}),
     ("+ instruction cache",   {"ICL": 64}),

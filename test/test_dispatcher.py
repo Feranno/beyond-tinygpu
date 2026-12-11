@@ -1,4 +1,4 @@
-"""Unit tests for rtl/dispatcher.sv (exercise 4).
+"""Unit tests for rtl/dispatcher.sv.
 
 The test plays the cores: a started core "runs" for a random number of
 clocks, then raises core_done and holds it until the dispatcher resets it.

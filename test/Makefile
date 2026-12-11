@@ -7,13 +7,12 @@ SIM          ?= icarus
 TOPLEVEL_LANG = verilog
 DUT          ?= alu
 
-# RTL=../solutions/rtl tests the worked solutions instead of your rtl/.
+# RTL=<folder> tests another copy of the GPU instead of rtl/.
 RTL     ?= ../rtl
 RTL_DIR := $(abspath $(RTL))
 
 # Each test compiles only the module under test plus the modules it places
-# inside itself, so a half-finished exercise can't break other tests.
-# (The playground reads these DEPS_ lines too: keep one per line.)
+# inside itself, so a broken module only fails its own tests.
 DEPS_core := scheduler fetcher decoder registers alu lsu pc
 DEPS_gpu  := dcr dispatcher mem_controller core scheduler fetcher decoder registers alu lsu pc
 

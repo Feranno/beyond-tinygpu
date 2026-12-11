@@ -1,5 +1,4 @@
 // Program counter: one per thread. next_pc in EXECUTE, NZP flags in UPDATE.
-// Guide: docs/modules/pc.md
 module pc
   import gpu_pkg::*;
 #(
@@ -25,6 +24,21 @@ module pc
   output logic [PROGRAM_ADDR_BITS-1:0] next_pc     // address of the next instruction
 );
 
-  // Your code here.
+  logic [2:0] nzp_flags;
+  logic       taken;
+
+  assign taken = branch && ((nzp_flags & nzp) != 3'b000);
+
+  always_ff @(posedge clk) begin
+    if (reset) begin
+      nzp_flags <= 3'b000;
+      next_pc   <= '0;
+    end else if (enable) begin
+      if (execute)
+        next_pc <= taken ? target : current_pc + 1'b1;
+      if (update && nzp_write_enable)
+        nzp_flags <= alu_out[2:0];
+    end
+  end
 
 endmodule

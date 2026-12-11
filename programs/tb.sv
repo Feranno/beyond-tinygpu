@@ -2,7 +2,7 @@
 // memory, and accounts for every core clock by stage. Memory answers `LAT`
 // clocks later than the fastest possible (0 = on-chip SRAM).
 `timescale 1ns/1ns
-// BEYOND: the GPU has the beyond-tiny-gpu switches (solutions/rtl): pass them, and find each
+// BEYOND: the GPU has the beyond-tinygpu switches (rtl/): pass them, and find each
 // core under cores[g].u. EXTENDED: at least one switch is on, so the cores are sm.sv.
 `ifdef BEYOND
   `define CORE(g) dut.cores[g].u.core_inst

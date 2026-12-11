@@ -60,7 +60,7 @@ ul{padding-left:20px;max-width:760px}li{margin:5px 0}
 
 <h2>Method and limits</h2>
 <ul>
-<li>Every GPU is <code>solutions/rtl</code> with switches set (<code>ICACHE_LINES=64</code>, <code>PIPELINE</code>, <code>WARPS=4</code>), simulated with Verilator. Memory answers at once.</li>
+<li>Every GPU is <code>rtl</code> with switches set (<code>ICACHE_LINES=64</code>, <code>PIPELINE</code>, <code>WARPS=4</code>), simulated with Verilator. Memory answers at once.</li>
 <li>Each output grid is compared cell by cell with a Python model of the rule (<code>programs/life/life.py</code>).</li>
 <li>The timelines are recorded runs, not simulated live in this tab. Rerun them with <code>python3 programs/life/life.py</code>.</li>
 <li>Pipelining here means one thing: while an instruction waits and executes, the warp fetches the next one. Decode, request and update still take a clock each.</li>
