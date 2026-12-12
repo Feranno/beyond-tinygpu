@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
-  beyond-tinygpu, step by step: from the layout down to one transistor, back up to the GPU's parts,
-  then the ball program running through them, clock by clock.
-  Right arrow or space: next. Left arrow: back. Home: start.
+  beyond-tinygpu, step by step: both designs drawing the ball, then from the layout down to one transistor,
+  back up to the GPU's parts, and the ball program running through them, clock by clock.
+  It plays on its own. Click the right or left half, or use the arrow keys, to move. Space: pause. Home: start.
 
   Every asset is made by a script in ../ (see ../README.md):
   - assets/die-*.jpg, hires*.jpg: the layouts' real shapes in chosen colours (layout/render.py)
@@ -29,6 +29,7 @@
   #cap { left: 96px; bottom: 132px; width: 1180px; text-shadow: 0 1px 14px rgba(0,0,0,.9); }
   #cap .h { font: 400 60px/1.1 "Instrument Serif", serif; }
   #cap .s { font: 400 28px/1.45 Inter; color: #d6e2e5; margin-top: 12px; }
+  #loading { left: 0; right: 0; top: 340px; text-align: center; font: 400 26px/1 Inter; color: var(--muted); opacity: 0; pointer-events: none; }
   #scale { right: 96px; bottom: 132px; text-align: right; font: 400 20px/1 "JetBrains Mono", monospace; color: var(--muted); }
   #scale i { display: block; height: 2px; background: var(--muted); margin: 10px 0 0 auto; }
   #legend { right: 96px; bottom: 128px; width: 520px; text-align: right; }
@@ -44,7 +45,15 @@
   #nav button:focus-visible { outline: 2px solid #00d1ff; outline-offset: 2px; }
   #nav .bar { flex: 1; display: flex; gap: 4px; height: 8px; }
   #nav .bar i { flex: 1; border-radius: 2px; background: rgba(255,255,255,.12); }
-  #nav .bar i.on { background: #e8f4f6; }
+  #nav .bar i { overflow: hidden; }
+  #nav .bar i b { display: block; height: 100%; width: 0; background: #e8f4f6; }
+  #nav #pause { min-width: 104px; }
+  #nav button:disabled { opacity: .4; cursor: default; }
+  /* click the left half to go back, the right half to go on; an arrow at the edge says which */
+  .edge { position: absolute; top: 50%; width: 20px; height: 20px; margin-top: -10px; border: solid #e8f4f6; border-width: 3px 0 0 3px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #edgeL { left: 40px; transform: rotate(-45deg); } #edgeR { right: 40px; transform: rotate(135deg); }
+  html.left #edgeL, html.right #edgeR { opacity: .8; }
+  html.left, html.right { cursor: pointer; }
   #nav .bar i.ch { margin-left: 10px; }
   #nav .num { font: 400 22px/1 "JetBrains Mono", monospace; color: var(--muted); min-width: 96px; text-align: right; }
   /* labels pinned to 3D points */
@@ -82,6 +91,17 @@
   #play.on { display: flex; }
   #play button { font: 500 20px/1 Inter; color: var(--text); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 10px; padding: 12px 18px; cursor: pointer; }
   #play input { flex: 1; accent-color: #00d1ff; }
+  /* the opening: both designs draw the ball */
+  #open { left: 96px; right: 96px; top: 190px; display: grid; grid-template-columns: 1fr 470px 470px; gap: 72px; opacity: 0; pointer-events: none; }
+  html.early #open { opacity: 1; }
+  #open h1 { font: 400 84px/1.06 "Instrument Serif", serif; margin: 0 0 24px; }
+  #open p { font: 400 28px/1.45 Inter; color: #d6e2e5; margin: 0; }
+  #open .end { margin-top: 44px; transition: opacity .6s; }
+  #open .end b { display: block; font: 400 60px/1.1 "Instrument Serif", serif; color: var(--text); margin-bottom: 8px; }
+  #open .nm { font: 500 26px/1 Inter; margin-bottom: 20px; }
+  #open canvas { display: block; width: 470px; height: 470px; border-radius: 10px; background: #0b0f13; }
+  #open .ct { font: 500 60px/1 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; margin-top: 26px; }
+  #open .ct small { display: block; font: 400 23px/1.4 Inter; color: var(--muted); margin-top: 10px; }
   /* side by side, and what's next */
   #cmp, #nextp { opacity: 0; pointer-events: none; }
   #cmp.on, #nextp.on { pointer-events: auto; }
@@ -106,15 +126,13 @@
   #cmptab td:first-child { color: var(--muted); width: 230px; }
   #cmptab td b { font-weight: 500; color: #fff; }
   #nextp { left: 96px; right: 96px; top: 160px; }
-  #nextp h2 { font: 400 56px/1.1 "Instrument Serif", serif; margin: 0 0 10px; font-weight: 400; }
-  #nextp > p { font: 400 22px/1.45 Inter; color: #c9d6da; margin: 0 0 30px; max-width: 1300px; }
-  #nextp .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  #nextp .c { background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 22px 24px; }
-  #nextp .c h3 { font: 500 24px/1.25 Inter; margin: 0 0 10px; }
-  #nextp .c p { font: 400 18.5px/1.45 Inter; color: #c9d6da; margin: 0 0 12px; }
-  #nextp .c .gpu { color: #9fb3b9; }
-  #nextp .c .tag { font: 400 15px/1 "JetBrains Mono", monospace; color: #7f9299; }
-  #nextp .foot { margin-top: 24px; font: 400 19px/1.45 Inter; color: var(--muted); }
+  #nextp h2 { font: 400 56px/1.1 "Instrument Serif", serif; margin: 0 0 10px; }
+  #nextp > p { font: 400 24px/1.45 Inter; color: #c9d6da; margin: 0 0 24px; }
+  #nextp table { width: 100%; border-collapse: collapse; font: 400 23px/1.4 Inter; }
+  #nextp th { text-align: left; font: 500 22px/1.3 Inter; color: var(--muted); padding: 0 0 12px; }
+  #nextp td { padding: 17px 48px 17px 0; border-top: 1px solid rgba(255,255,255,.12); vertical-align: top; color: #dbe5e8; }
+  #nextp td:first-child { width: 340px; font-weight: 500; color: #fff; } #nextp td:nth-child(2) { width: 600px; }
+  #nextp td:last-child { padding-right: 0; }
 </style></head>
 <body>
 <div id="frame">
@@ -141,6 +159,15 @@
     <div class="stat"><b id="salu">0%</b>of ALU slots used so far</div>
   </div>
 </div>
+<script>if (!new URLSearchParams(location.search).has("step")) document.documentElement.classList.add("early");
+{ const s = Math.min(innerWidth / 1920, innerHeight / 1080); document.getElementById("frame").style.transform = `scale(${s}) translate(-50%, -50%)`; }</script>
+<div class="t" id="open">
+  <div><h1>Two GPUs draw the same ball</h1>
+    <p>The same 25-instruction program, one pixel per thread: first on tiny-gpu's design, then on beyond-tinygpu.</p>
+    <p class="end" id="oend"><b></b></p></div>
+  <div><div class="nm">tiny-gpu's design</div><canvas id="o1" width="470" height="470"></canvas><div class="ct"><span id="oc1">0</span><small id="on1">clocks</small></div></div>
+  <div><div class="nm">beyond-tinygpu</div><canvas id="o2" width="470" height="470"></canvas><div class="ct"><span id="oc2">0</span><small id="on2">clocks</small></div></div>
+</div>
 <div class="t" id="cmp">
   <div class="dl" id="dl2">beyond-tinygpu, two warps<small>1,378 × 226 µm · 17,063 logic cells</small></div>
   <div class="dl" id="dl1">tinygpu, tiny-gpu's design<small>509 × 226 µm · 7,174 logic cells</small></div>
@@ -166,19 +193,20 @@
 </div>
 <div class="t" id="nextp">
   <h2>What beyond-tinygpu still leaves out</h2>
-  <p>Each removes a limit that's still there with every feature on. Modern GPUs have all of them. The first four are worked out on the ball or a small variant, not built; the numbers are arithmetic on measured clocks.</p>
-  <div class="grid">
-    <div class="c"><h3>Memory coalescing</h3><p>A block's four stores go to four neighbouring bytes, so they could go as one request. The ball's 255 store requests would become 64: 704 busy clocks on one data channel instead of 2,805.</p><p class="gpu">Modern GPUs merge a warp's neighbouring addresses into one memory transaction.</p><span class="tag">worked out, not built</span></div>
-    <div class="c"><h3>Wider blocks</h3><p>One fetched instruction serves every thread in the block. At 8 threads instead of 4, block 10's fetch clocks per pixel drop from 94 to 47. The ALUs, registers and load-store units double.</p><p class="gpu">An NVIDIA warp is 32 threads, running one instruction together.</p><span class="tag">worked out, not built</span></div>
-    <div class="c"><h3>Multiply-add</h3><p>rd = rd + rs × rt in one instruction. The ball goes from 25 instructions to 23, and from 15 to 13 on the ALUs. It needs a third register read port and an adder after the multiplier.</p><p class="gpu">Shader cores are built around a fused multiply-add.</p><span class="tag">worked out, not built</span></div>
-    <div class="c"><h3>Shared memory and barriers</h3><p>Blurring the ball, each thread loads its pixel and both neighbours: 12 loads for a block of 4. With a shared tile and a barrier, the block loads 6 pixels once, then every thread reads them.</p><p class="gpu">Each block gets a small fast memory its threads share, and a barrier to wait for each other.</p><span class="tag">worked out, not built</span></div>
-    <div class="c"><h3>Data cache</h3><p>Every load still goes to data memory. The tumour classifier's 11,154 loads and stores need at least 27,885 clocks at latency 10, however many warps are waiting.</p><p class="gpu">GPUs cache data at several levels.</p><span class="tag">measured limit</span></div>
-    <div class="c"><h3>Warps inside a block</h3><p>Here a warp is a whole block, so a block that's waiting can't be hidden by its own threads.</p><p class="gpu">Real GPUs split a large block into many 32-thread warps and schedule them separately.</p><span class="tag">not built</span></div>
-  </div>
-  <div class="foot">Next on the list: measure pipelining on all nine programs, add memory coalescing, and submit the layout for manufacturing. github.com/Feranno/beyond-tinygpu</div>
+  <p>None of these is built. The first column says what each one is, the second what happens here without it.</p>
+  <table>
+    <tr><th></th><th>What it is</th><th>Without it, here</th></tr>
+    <tr><td>Data cache</td><td>On-chip memory that keeps recently used data, so a repeated load doesn't leave the chip</td><td>Every load goes out to data memory. One test program, a tumour classifier, makes 11,154 loads and stores. At 10 clocks each over 4 channels, that's at least 27,885 clocks, however many warps there are.</td></tr>
+    <tr><td>Memory coalescing</td><td>Merges one block's accesses to neighbouring addresses into a single request</td><td>A block's 4 pixels are neighbours in memory, but each is stored on its own. The ball takes 255 requests; one per block would be 64.</td></tr>
+    <tr><td>Shared memory and barriers</td><td>A small on-chip memory for the threads of one block, and an instruction that makes them wait for each other</td><td>Threads can only pass values through data memory, and nothing tells one thread that another has finished writing.</td></tr>
+    <tr><td>Multiply-add</td><td>One instruction for a × b + c</td><td>It takes a MUL, then an ADD. With it, the ball would be 23 instructions instead of 25.</td></tr>
+    <tr><td>Wider numbers and addresses</td><td>Floating point, and more than 8 bits for data and addresses</td><td>Values are whole numbers from 0 to 255, and data memory is 256 bytes. At one byte a pixel, 16 × 16 is the largest picture that fits.</td></tr>
+  </table>
 </div>
+<div class="t" id="loading">Loading the chip's images</div>
 <div class="t" id="cap"><div class="h"></div><div class="s"></div></div>
-<div class="t" id="nav"><button id="prev" aria-label="Back">Back</button><div class="bar"></div><span class="num"></span><button id="next" aria-label="Next">Next</button></div>
+<i class="edge" id="edgeL"></i><i class="edge" id="edgeR"></i>
+<div class="t" id="nav"><button id="prev">Back</button><button id="pause">Pause</button><div class="bar"></div><span class="num"></span><button id="next">Next</button></div>
 </div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
@@ -211,7 +239,15 @@ const rim = new THREE.DirectionalLight(0x8fd8ff, 1.0); rim.position.set(0.8, 0.5
 const front = new THREE.DirectionalLight(0xeaf3ff, 1.1); front.position.set(0.15, -1, 0.12); scene.add(front);
 scene.add(new THREE.HemisphereLight(0xcfe3f0, 0x0b1218, 0.35));
 const loader = new THREE.TextureLoader();
-const tex = (src, srgb = true) => new Promise((ok) => loader.load(src, (t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; ok(t); }));
+// The first slide needs no images, so nothing waits for them: a plane stays hidden until its image is in,
+// and the player waits on any step whose images aren't.
+const loads = [];
+const tex = (src, srgb = true) => {
+  const t = new THREE.Texture(); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; t.userData.ready = false;
+  loads.push(() => loader.loadAsync(src).then(async (l) => { await l.image.decode?.(); t.image = l.image; t.needsUpdate = true; t.userData.ready = true; }));
+  return t;
+};
+const here = (o) => o.material.map?.userData.ready ?? true;
 
 // ---------- 2D ----------
 const flat = (map, x0, y0, x1, y1, z, order, opts = {}) => {
@@ -221,17 +257,17 @@ const flat = (map, x0, y0, x1, y1, z, order, opts = {}) => {
 };
 // the die in two halves, each under the 8,192 px texture limit of most GPUs
 const DM = 6891 / 10;                                        // the split, in um (13,782 px at 10 px/um)
-const dieL = flat(await tex("assets/die-0.jpg"), 0, 0, DM, H, 0, 0), dieR = flat(await tex("assets/die-1.jpg"), DM, 0, W, H, 0, 0);
-const die = { set opacity(v) { for (const p of [dieL, dieR]) { p.material.opacity = v; p.visible = v > 0.003; } } };
+const dieL = flat(tex("assets/die-0.jpg"), 0, 0, DM, H, 0, 0), dieR = flat(tex("assets/die-1.jpg"), DM, 0, W, H, 0, 0);
+const die = { set opacity(v) { for (const p of [dieL, dieR]) { p.material.opacity = v; p.visible = v > 0.003 && here(p); } } };
 const TY0 = -330, TW = 508.76;
-const dieTiny = flat(await tex("assets/die-tiny.jpg"), 0, TY0, TW, TY0 + H, 0, 0);
-const hires = flat(await tex("assets/hires.jpg"), ...HI.region, 0.002, 1);
-const hires2 = flat(await tex("assets/hires2.jpg"), ...HI2.region, 0.003, 2);
+const dieTiny = flat(tex("assets/die-tiny.jpg"), 0, TY0, TW, TY0 + H, 0, 0);
+const hires = flat(tex("assets/hires.jpg"), ...HI.region, 0.002, 1);
+const hires2 = flat(tex("assets/hires2.jpg"), ...HI2.region, 0.003, 2);
 const dim = flat(null, -2000, -2000, W + 2000, H + 2000, 0.004, 3, { color: 0x05090e });
 const PCOL = { regfile: "#00d1ff", alu: "#ffd400", icache: "#4d7dff", fetch: "#ff2e9a", thread: "#b45cff", control: "#5cff8a", mem: "#ff6a3d" };
 const PNAME = { regfile: "Register files", alu: "ALUs", icache: "Instruction cache", fetch: "Fetchers and decoders", thread: "Program counters and load-store units", control: "Scheduler and control", mem: "Memory controllers, dispatcher, pins" };
 const parts = {};
-for (const [g, c] of Object.entries(PCOL)) parts[g] = flat(await tex(`assets/part-${g}.png`, false), 0, 0, W, H, 0.006, 4, { color: c });
+for (const [g, c] of Object.entries(PCOL)) parts[g] = flat(tex(`assets/part-${g}.png`, false), 0, 0, W, H, 0.006, 4, { color: c });
 function boxes(list, color) {
   const g = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, opacity: 0 }), list.length);
   const m = new THREE.Matrix4();
@@ -339,7 +375,8 @@ const partCam = (g) => { const [a, b, c, d] = PBOX[g], w = Math.min(1500, Math.m
 const partStep = (g, s) => ({ ch: "The GPU's parts", cam: partCam(g), set: { die: 1, dim: 0.95, r5: 0, t0: 0, rest: 0, parts: { [g]: 1 } }, legend: g, dur: 0.8,
   h: PNAME[g], s });
 const STEPS = [
-  { ch: "The layout", cam: dieView, set: { die: 1 }, scale: 1, h: "beyond-tinygpu, laid out as a chip",
+  { ch: "The result", cam: dieView, set: { open: 1 }, panel: 1, race: 4000, h: "", s: "" },
+  { ch: "The layout", cam: dieView, set: { open: 0, die: 1 }, dur: 1.0, scale: 1, h: "beyond-tinygpu, laid out as a chip",
     s: "1,378 × 226 µm of SkyWater's 130 nm process, through Tiny Tapeout. Every line here is a real wire from the layout: metal 2 in pink, metal 3 in cyan, the metal 4 power straps in gold. It passes Tiny Tapeout's checks; it hasn't been manufactured." },
   { ch: "The layout", cam: top(1243.61, 98, 110), scale: 1, h: "51,173 standard cells, in rows 2.72 µm tall",
     s: `${fmt(P.logic_cells)} of them do logic. The rest are filler, decoupling-capacitor, well-tap and antenna-diode cells.` },
@@ -398,15 +435,15 @@ const STEPS = [
   { ch: "Run the ball", set: { clock: 22 }, h: "Clock 22: execute", s: "The four ALUs multiply, one thread each. Warp 1 is a clock behind, so the ALUs are free for it next clock." },
   { ch: "Run the ball", set: { clock: 23 }, h: "Clock 23: update", s: "Each thread writes its result into R0 and moves its program counter. Warp 1 now has the ALUs." },
   { ch: "Run the ball", set: { clock: 1030, strip: 1 }, h: "Two warps, taking turns", s: "Clocks 1,000 to 1,060. Each column is a clock; the bottom row marks clocks when the ALUs compute. While one warp fetches or waits, the other can execute." },
-  { ch: "Run the ball", set: { strip: 0, clock: 1, play: 1 }, h: "The whole ball", s: "Press play, or drag through the clocks. Pixels appear as each thread stores its result.", playStep: true },
+  { ch: "Run the ball", set: { strip: 0, clock: 1, play: 1 }, h: "The whole ball", s: "Play it, or drag through the clocks. Pixels appear as each thread stores its result.", playStep: true },
   { ch: "Run the ball", set: { clock: RUN.clocks, play: 0 }, h: `${fmt(RUN.clocks)} clocks, every pixel right`,
     s: "ALUs used in 18.3% of their slots. tiny-gpu's design, one block at a time and no cache, took 30,849 clocks with them busy 2.9% of the time. Simulation, with memory answering in 10 clocks; the chip's pins would be slower." },
-  { ch: "Side by side", cam: cmpView, set: { run: 0, play: 0, dim: 0, cmp: 1, tiny: 1 }, panel: 1, dur: 1.0, h: "", s: "" },
+  { ch: "Side by side", race: 3000, cam: cmpView, set: { run: 0, play: 0, dim: 0, cmp: 1, tiny: 1 }, panel: 1, dur: 1.0, h: "", s: "" },
   { ch: "What's next", cam: cmpView, set: { cmp: 0, die: 0, tiny: 0, next: 1 }, panel: 1, h: "", s: "" },
 ];
 // resolve each step's full state from the ones before it
 const ZERO = { k3: 0, front: 1, L: Object.fromEntries(NAMES.map((n) => [n, 0])), glass: 0, glassO: 0, nk: 0, beol: 1, channel: 0, flop: 0,
-  die: 0, tiny: 0, cmp: 0, next: 0, hires: 0, hires2: 0, dim: 0, parts: Object.fromEntries(Object.keys(PCOL).map((g) => [g, 0])), r5: 0, t0: 0, rest: 0, run: 0, clock: 1, strip: 0, play: 0 };
+  die: 0, tiny: 0, cmp: 0, next: 0, open: 0, hires: 0, hires2: 0, dim: 0, parts: Object.fromEntries(Object.keys(PCOL).map((g) => [g, 0])), r5: 0, t0: 0, rest: 0, run: 0, clock: 1, strip: 0, play: 0 };
 const STATES = [];
 let cur = structuredClone(ZERO), cam = STEPS[0].cam;
 for (const s of STEPS) {
@@ -514,21 +551,30 @@ drawStrip();
 let playClock = 1, playing = false, lastT = 0;
 // the race: both designs at the same clock rate
 let raceClock = 0, racing = false;
-const RSPEED = 3000;
+const RSPEED = 3000;             // clocks a second beside the table; the opening runs at its own (STEPS[0].race)
 $("rspd").textContent = `${RSPEED.toLocaleString("en-US")} clocks a second, the same for both`;
-$("rp").onclick = () => { if (raceClock >= TINY.clocks) raceClock = 0; racing = !racing; $("rp").textContent = racing ? "Pause" : "Play both"; };
+$("rp").onclick = () => { setAuto(false); if (raceClock >= TINY.clocks) raceClock = 0; racing = !racing; $("rp").textContent = racing ? "Pause" : "Play both"; };
 const WRONG = new Set(TINY.wrong);
 function drawBall(cv, run, c, wrong) {
-  const g = cv.getContext("2d"), k = 12; let n = 0;
-  g.fillStyle = "#0b0f13"; g.fillRect(0, 0, 192, 192);
+  const g = cv.getContext("2d"), k = cv.width / 16; let n = 0;
+  g.fillStyle = "#0b0f13"; g.fillRect(0, 0, cv.width, cv.width);
   for (let i = 0; i < 256; i++) {
     const on = run.done[i] !== null && run.done[i] <= c; if (!on) continue; n++;
     const v = run.pix[i], x = (i % 16) * k, y = Math.floor(i / 16) * k;
-    g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, k, k);
-    if (wrong && wrong.has(i)) { g.strokeStyle = "#ff3b30"; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, k - 2, k - 2); }
+    g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, k + 0.5, k + 0.5);
+    if (wrong && wrong.has(i)) { const w = k / 6; g.strokeStyle = "#ff3b30"; g.lineWidth = w; g.strokeRect(x + w / 2, y + w / 2, k - w, k - w); }
   }
   return n;
 }
+function drawOpening(c) {
+  const c1 = Math.min(c, TINY.clocks), c2 = Math.min(c, RUN.clocks), over = c >= TINY.clocks;
+  const n1 = drawBall($("o1"), TINY, c1, WRONG), n2 = drawBall($("o2"), RUN, c2, null);
+  $("oc1").textContent = fmt(c1); $("oc2").textContent = fmt(c2);
+  $("on1").textContent = over ? `clocks, done · ${WRONG.size} wrong pixels, in red` : `clocks · ${n1} of 255 pixels`;
+  $("on2").textContent = c2 >= RUN.clocks ? "clocks, done · every pixel right" : `clocks · ${n2} of 255 pixels`;
+  $("oend").style.opacity = over ? 1 : 0;
+}
+$("oend").querySelector("b").textContent = `${(TINY.clocks / RUN.clocks).toFixed(1)}× fewer clocks, ${WRONG.size} fewer wrong pixels`;
 function drawRace(c) {
   const c1 = Math.min(c, TINY.clocks), c2 = Math.min(c, RUN.clocks);
   const n1 = drawBall($("b1"), TINY, c1, WRONG), n2 = drawBall($("b2"), RUN, c2, null);
@@ -539,8 +585,8 @@ function drawRace(c) {
   $("n2").textContent = c2 >= RUN.clocks ? "clocks, done · every pixel right" : `clocks · ${n2} / 255 pixels`;
 }
 const SPEED = 300;       // clocks per second while playing
-$("pp").onclick = () => { playing = !playing; if (playClock >= RUN.clocks) playClock = 1; $("pp").textContent = playing ? "Pause" : "Play"; };
-$("scrub").oninput = (e) => { playClock = +e.target.value; playing = false; $("pp").textContent = "Play"; };
+$("pp").onclick = () => { setAuto(false); playing = !playing; if (playClock >= RUN.clocks) playClock = 1; $("pp").textContent = playing ? "Pause" : "Play"; };
+$("scrub").oninput = (e) => { setAuto(false); playClock = +e.target.value; playing = false; $("pp").textContent = "Play"; };
 $("spd").textContent = `${SPEED} clocks a second`;
 
 function draw(s, step, k, tNow) {
@@ -548,7 +594,7 @@ function draw(s, step, k, tNow) {
   camera.position.set(c.at[0] + c.d * Math.cos(el) * Math.cos(az), c.at[1] + c.d * Math.cos(el) * Math.sin(az), c.at[2] + c.d * Math.sin(el));
   camera.lookAt(...c.at); camera.near = Math.max(0.005, c.d / 200); camera.far = c.d * 30 + 100; camera.updateProjectionMatrix();
   // 2D
-  const show = (o, v) => { o.material.opacity = v; o.visible = v > 0.003; };
+  const show = (o, v) => { o.material.opacity = v; o.visible = v > 0.003 && here(o); };
   const no3d = 1 - s.k3;
   die.opacity = s.die * (s.k3 > 0.999 ? 0 : 1); show(dieTiny, s.tiny); show(hires, s.hires * no3d); show(hires2, s.hires2 * no3d); show(dim, s.dim);
   // parts: in the run, lit by what the warps are using this clock
@@ -584,9 +630,9 @@ function draw(s, step, k, tNow) {
   // overlays
   $("run").style.opacity = s.run; $("run").classList.toggle("on", s.run > 0.5);
   $("strip").style.display = s.strip > 0.5 ? "block" : "none";
-  $("note").style.display = s.strip > 0.5 ? "none" : "block";
   $("play").classList.toggle("on", !!STEPS[stepIdx].playStep && k >= 1);
   if (s.run > 0.001) drawRun(STEPS[stepIdx].playStep ? playClock : s.clock, playing);
+  $("open").style.opacity = s.open; if (s.open > 0.001) drawOpening(raceClock);
   $("cmp").style.opacity = s.cmp; $("cmp").classList.toggle("on", s.cmp > 0.5);
   $("nextp").style.opacity = s.next; $("nextp").classList.toggle("on", s.next > 0.5);
   if (s.cmp > 0.001) {
@@ -610,7 +656,10 @@ function draw(s, step, k, tNow) {
 // ---------- step control ----------
 let stepIdx = 0, from = STATES[0], fromT = 0, dur = 0.01, labelEls = [];
 const bar = $("nav").querySelector(".bar");
-bar.innerHTML = STEPS.map((s, i) => `<i class="${i && s.ch !== STEPS[i - 1].ch ? "ch" : ""}"></i>`).join("");
+bar.innerHTML = STEPS.map((s, i) => `<i class="${i && s.ch !== STEPS[i - 1].ch ? "ch" : ""}"><b></b></i>`).join("");
+const fills = [...bar.querySelectorAll("b")];
+const first = () => stepIdx === 0, last = () => stepIdx === STEPS.length - 1;
+const move = (d) => { const i = stepIdx + d; if (i >= 0 && i < STEPS.length) go(i); };
 function words() {
   const s = STEPS[stepIdx];
   const CH = [...new Set(STEPS.map((x) => x.ch))];
@@ -627,8 +676,8 @@ function words() {
     $("legend").innerHTML = `<div class="n" style="color:${PCOL[g]}">${P[g].share}%</div><div class="l">of the logic area · ${fmt(P[g].cells)} cells</div>`;
     $("legend").style.opacity = 1;
   } else $("legend").style.opacity = 0;
-  bar.querySelectorAll("i").forEach((el, i) => el.classList.toggle("on", i <= stepIdx));
   $("nav").querySelector(".num").textContent = `${stepIdx + 1} / ${STEPS.length}`;
+  $("prev").disabled = first(); $("next").disabled = last();
   $("labels").innerHTML = ""; labelEls = [];
   for (const l of s.labels ?? []) {
     const el = document.createElement("div"); el.className = "lab"; el.style.opacity = 0;
@@ -644,34 +693,94 @@ function go(i, instant = false) {
   const now = performance.now() / 1000;
   from = current(now);
   stepIdx = i; fromT = now; dur = instant ? 0.001 : (STEPS[i].dur ?? 0.7) * 0.75;
-  if (STEPS[i].ch === "Side by side" && !instant) { raceClock = 0; racing = true; $("rp").textContent = "Pause"; }
-  if (STEPS[i].playStep) { playClock = 1; playing = false; $("pp").textContent = "Play"; }
+  if (STEPS[i].race && !instant) { raceClock = 0; racing = i > 0 || auto; $("rp").textContent = "Pause"; }
+  else racing = false;
+  if (STEPS[i].playStep) { playClock = 1; playing = auto; $("pp").textContent = playing ? "Pause" : "Play"; }
   else playing = false;
+  held = 0;
   words();
 }
+// ---------- the timed player ----------
+// Each step holds long enough to read its words (4 a second, plus 1.5 s to look, at least 4 s) and
+// for its animation to finish. Touching a control inside a step pauses the player.
+let auto = false, held = 0;   // held: seconds this step has been up, after its transition
+const HOLD = STEPS.map((s) => {
+  if (s.ch === "Side by side") return 24;                       // the race takes 10.3 s; the table is there to read
+  if (s.race) return TINY.clocks / s.race + 3.5;                // the opening: the race, then its result
+  const read = 1.5 + `${s.h} ${s.s}`.split(/\s+/).length / 4;
+  return s.playStep ? RUN.clocks / SPEED + 1.5 : Math.max(4, read);
+});
+function setAuto(on) { auto = on; $("pause").textContent = on ? "Pause" : "Play"; }
+function togglePlayer() {
+  if (!auto && last() && !racing && !(STEPS[stepIdx].race && raceClock < TINY.clocks)) { setAuto(true); go(0); return; }
+  setAuto(!auto);
+  const s = STEPS[stepIdx];                                      // the step's own animation stops and starts with it
+  if (s.playStep) {
+    if (auto && playClock >= RUN.clocks) { playClock = 1; held = 0; }
+    playing = auto; $("pp").textContent = playing ? "Pause" : "Play";
+  }
+  if (s.race && auto && held === 0 && raceClock >= TINY.clocks) raceClock = 0;
+  if (s.race && raceClock < TINY.clocks) { racing = auto; $("rp").textContent = racing ? "Pause" : "Play both"; }
+}
+// the images a step shows
+const needs = (s) => [...(s.die ? [dieL, dieR] : []), ...(s.tiny ? [dieTiny] : []), ...(s.hires ? [hires] : []), ...(s.hires2 ? [hires2] : []),
+  ...Object.keys(parts).filter((g) => s.run || s.parts[g]).map((g) => parts[g])];
+function tick(dt, settled) {
+  const wait = !window.ready && needs(STATES[stepIdx]).some((o) => !here(o));
+  $("loading").style.opacity = wait ? 1 : 0;
+  if (auto && settled && !wait) {
+    if (last()) { if (!racing) setAuto(false); }                  // let a race on the last step finish
+    else if ((held += dt) >= HOLD[stepIdx]) move(1);
+  }
+  const p = stepIdx;
+  fills.forEach((el, i) => { el.style.width = i < p || last() ? "100%" : i > p ? "0" : `${Math.min(1, held / HOLD[stepIdx]) * 100}%`; });
+}
+$("pause").onclick = togglePlayer;
+const CONTROL = "button, input, a";
+const side = (e) => e.target.closest?.(CONTROL) ? "" : e.clientX < innerWidth / 2 ? "left" : "right";
+const showSide = (v) => { document.documentElement.classList.toggle("left", v === "left" && !first()); document.documentElement.classList.toggle("right", v === "right" && !last()); };
+addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") showSide(side(e)); });
+document.documentElement.addEventListener("pointerleave", () => showSide(""));
+addEventListener("click", (e) => {
+  const v = side(e);
+  if (!v || String(getSelection())) return;                      // a control, or text just selected
+  move(v === "left" ? -1 : 1);
+  if (e.pointerType === "mouse") showSide(v);
+});
 function current(now) { const k = ease((now - fromT) / dur); return mixState(from, STATES[stepIdx], k); }
-$("next").onclick = () => go(stepIdx + 1); $("prev").onclick = () => go(stepIdx - 1);
+$("next").onclick = () => move(1); $("prev").onclick = () => move(-1);
 addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT") return;
-  if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); go(stepIdx + 1); }
-  if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); go(stepIdx - 1); }
+  if (e.key === " ") { if (e.target.tagName !== "BUTTON") { e.preventDefault(); togglePlayer(); } return; }
+  if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); move(1); }
+  if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); move(-1); }
   if (e.key === "Home") go(0);
 });
 const Q = new URLSearchParams(location.search);
 go(+(Q.get("step") ?? 1) - 1, true);
+// Plays on its own, except from a link to one step or for someone who asked for less motion
+setAuto(!Q.has("step") && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+if (auto) racing = true; else raceClock = TINY.clocks;           // opened paused: show how the race ended
 function frame() {
-  const now = performance.now() / 1000;
-  if (racing) { raceClock = Math.min(TINY.clocks, raceClock + (now - lastT) * RSPEED); if (raceClock >= TINY.clocks) { racing = false; $("rp").textContent = "Play again"; } }
-  if (playing) { playClock = Math.min(RUN.clocks, playClock + (now - lastT) * SPEED); if (playClock >= RUN.clocks) { playing = false; $("pp").textContent = "Play"; } }
+  const now = performance.now() / 1000, dt = Math.min(0.1, now - lastT);   // a hidden tab doesn't skip ahead
+  if (racing) { raceClock = Math.min(TINY.clocks, raceClock + dt * (STEPS[stepIdx].race ?? RSPEED)); if (raceClock >= TINY.clocks) { racing = false; $("rp").textContent = "Play again"; } }
+  if (playing) { playClock = Math.min(RUN.clocks, playClock + dt * SPEED); if (playClock >= RUN.clocks) { playing = false; $("pp").textContent = "Play"; } }
   lastT = now;
+  tick(dt, now - fromT >= dur);
   const k = Math.min(1, (now - fromT) / dur);
   draw(current(now), STEPS[stepIdx], k, now);
   requestAnimationFrame(frame);
 }
 frame();
-window.goStep = (i) => go(i, true);
+window.goStep = (i) => { setAuto(false); go(i, true); };
+window.player = () => ({ step: stepIdx + 1, racing, auto, held, hold: HOLD, playClock, raceClock });
 
 
-window.ready = true;
+window.ready = false; window.started = true;
+(async () => {
+  const [a, b, ...rest] = loads;                                 // the layout first: the second step shows it
+  await Promise.all([a(), b()]); await Promise.all(rest.map((f) => f()));
+  window.ready = true;
+})().catch((e) => { $("loading").textContent = "An image didn't load. Reload the page to try again."; console.error(e); });
 </script>
 </body></html>
