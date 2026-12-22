@@ -197,13 +197,10 @@ Then, from the repository root:
 make test                                 # the 52 unit tests (each file should end FAIL=0)
 python3 programs/watch.py mandelbrot 40   # one program, one instruction at a time
 python3 programs/replay.py                # every output word and clock count, all nine (about 4 min)
-python3 programs/show.py                  # all nine running live in a browser page
 make walkthrough                          # the step-through, at http://localhost:8804
 ```
 
-The feature measurements need Verilator: `python3 programs/beyond.py`, and `python3 programs/life/life.py` for pipelining. `sh programs/web/build.sh` compiles the same SystemVerilog to WebAssembly, so the nine programs run in a browser tab.
-
-[`walkthrough/`](walkthrough/README.md) says how each of the walkthrough's assets is made, and how to rebuild them from the layouts.
+The feature measurements need Verilator: `python3 programs/beyond.py`, and `python3 programs/life/life.py` for pipelining.
 
 # What's in the repo
 
@@ -218,5 +215,3 @@ docs/         reference.md and the diagrams above
 ```
 
 The layouts are built in [tt-beyond-tinygpu](https://github.com/Feranno/tt-beyond-tinygpu): `main` is tiny-gpu's design, `two-warps` is the build in the walkthrough.
-
-To build the GPU yourself one tested part at a time, see [beyond-tinygpu-course](https://github.com/Feranno/beyond-tinygpu-course). To write the code and run the tests, clone the course and run `make playground`.
