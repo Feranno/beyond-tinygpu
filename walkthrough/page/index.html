@@ -60,6 +60,11 @@
   #legend .l { font: 400 22px/1.4 Inter; color: var(--muted); }
   #legend .row { font: 400 24px/1.55 Inter; }
   #legend b { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-left: 12px; vertical-align: -2px; }
+  #g4facts { position: absolute; left: 160px; right: 160px; top: 210px; height: 480px; display: none; align-items: center; justify-content: center; pointer-events: none; }
+  #g4facts.on { display: flex; }
+  #g4facts svg { width: 100%; height: 100%; }
+  #cap .h.blank::before { content: "Title"; color: #5d6f75; font-style: italic; }
+  #cap .s.blank::before { content: "Caption"; color: #5d6f75; font-style: italic; }
   /* step controls */
   #nav { left: 96px; right: 96px; bottom: 44px; display: flex; align-items: center; gap: 24px; opacity: 1; }
   #nav button { font: 500 22px/1 Inter; color: var(--text); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
@@ -75,7 +80,7 @@
   /* the module menu */
   #menu { position: absolute; left: 96px; bottom: 112px; width: 1180px; max-height: 880px; overflow: auto; padding: 14px; border-radius: 14px; display: none;
     background: #05090e; border: 1px solid rgba(255,255,255,.18); }
-  #menu.open { display: block; }
+  #menu.open { display: block; z-index: 2; }
   #menu a { display: grid; grid-template-columns: 56px 330px 1fr 250px; gap: 18px; align-items: baseline; padding: 11px 14px; border-radius: 10px; color: var(--text); text-decoration: none; }
   #menu a:hover, #menu a:focus-visible { background: rgba(255,255,255,.1); outline: none; }
   #menu a.here { background: rgba(0,209,255,.14); }
@@ -247,6 +252,7 @@
 <div class="t" id="cap"><div class="h"></div><div class="s"></div></div>
 <i class="edge" id="edgeL"></i><i class="edge" id="edgeR"></i>
 <div class="t" id="menu" aria-label="Modules"></div>
+<div id="g4facts"></div>
 <div class="t" id="nav"><button id="prev">Back</button><button id="pause">Pause</button><button id="modbtn" aria-expanded="false" aria-controls="menu">Modules</button><div class="bar"></div><span class="num"></span><button id="next">Next</button></div>
 </div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
@@ -258,7 +264,7 @@ const $ = (id) => document.getElementById(id);
 const fitFrame = () => { const s = Math.min(innerWidth / FW, innerHeight / FH); $("frame").style.transform = `scale(${s}) translate(-50%, -50%)`; };
 fitFrame(); addEventListener("resize", fitFrame);
 const J = async (u) => (await fetch(u)).json();
-const [SEC, REGS, PARTS, HI, HI2, RUN, PBOX, TINY] = await Promise.all(["section", "regs", "parts", "hires", "hires2", "run", "partbox", "run_tiny"].map((n) => J(`assets/${n}.json`)));
+const [SEC, REGS, PARTS, HI, HI2, RUN, PBOX, TINY, DIV, CACHE] = await Promise.all(["section", "regs", "parts", "hires", "hires2", "run", "partbox", "run_tiny", "run_divergence", "run_cache"].map((n) => J(`assets/${n}.json`)));
 const W = 1378.16, H = 225.76;
 const [wx0, wy0, wx1, wy1] = SEC.window, WW = wx1 - wx0, WH = wy1 - wy0, YC = SEC.ycut;
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
@@ -482,12 +488,18 @@ const STEPS = [
   { ch: "Side by side", race: 3000, cam: cmpView, set: { run: 0, play: 0, dim: 0, cmp: 1, tiny: 1 }, panel: 1, dur: 1.0, h: "", s: "" },
   { ch: "What's next", cam: cmpView, set: { cmp: 0, die: 0, tiny: 0, next: 1 }, panel: 1, h: "", s: "" },
 ];
+// G4: the prose remains blank; the arithmetic and traces are sourced from the RTL runs.
+// Model and cache-miss accounting: the earlier back-of-envelope bench; cache background:
+// MIT 6.004 L14, https://computationstructures.org/lectures/caches/caches.html.
+for (let fact = 0; fact < 4; fact++) STEPS.push({ ch: "", cam: dieView,
+  set: { open: 0, die: 0, dim: 0, r5: 0, t0: 0, rest: 0, parts: {}, run: 0, cmp: 0, tiny: 0, next: 0 },
+  h: "", s: "", g4fact: fact });
 STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the step's identity
 // The modules. A step belongs to exactly one, by its number above; titles and intros are the captain's to write.
 const MODULES = [
   { id: "m0", title: "", intro: "", steps: [1, 30, 39] },
   { id: "g2", title: "", intro: "", steps: [31, 32, 33, 34, 35] },
-  { id: "g4", title: "", intro: "", steps: [25] },
+  { id: "g4", title: "", intro: "", steps: [41, 42, 43, 44, 25] },
   { id: "g5", title: "", intro: "", steps: [26] },
   { id: "g6", title: "", intro: "", steps: [24, 36, 37, 38] },
   { id: "g7", title: "", intro: "", steps: [40] },
@@ -734,11 +746,45 @@ const move = (d) => {
   else if (p >= m.steps.length) { const k = MODULES.indexOf(m) + 1; if (k >= MODULES.length) return; m = MODULES[k]; p = 0; }
   open(m, p);
 };
+function drawG4(which) {
+  const el = $("g4facts");
+  el.classList.toggle("on", which !== undefined);
+  if (which === undefined) { el.replaceChildren(); return; }
+  const text = (x, y, value, size = 54, fill = "#f2f7f8") =>
+    `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" font-family="monospace">${value}</text>`;
+  let body = "";
+  if (which === 0) {
+    body = text(700, 235, "?", 140, "#4d7dff");
+  } else if (which === 1) {
+    body = text(100, 130, "(N × C + M) / W", 70) +
+      text(100, 260, "(1,536 × 9 + 960) / 1 = 14,784", 56, "#4d7dff");
+  } else if (which === 2) {
+    body = text(100, 100, "DIV=1", 42, "#9fb3b9") + text(850, 100, "DIV=1  ICL=32", 42, "#4d7dff") +
+      text(100, 200, fmt(DIV.clocks), 90) + text(850, 200, fmt(CACHE.clocks), 90) +
+      text(100, 300, `${DIV.wrong.length} / 255`, 46) + text(850, 300, `${CACHE.wrong.length} / 255`, 46);
+    for (const [run, x] of [[DIV, 100], [CACHE, 850]]) {
+      const rows = run.w.filter((ws) => ws[0][5] === 10);
+      const start = rows.findIndex((ws) => ws[0][1] === 4 && ws[0][0] === 1);
+      const slice = rows.slice(Math.max(0, start), Math.max(0, start) + 48);
+      body += slice.map((ws, i) => `<rect x="${x + i * 13}" y="350" width="11" height="48" fill="${ws[0][0] === 1 ? "#4d7dff" : "#53656c"}"/>`).join("");
+    }
+  } else {
+    const fetch = CACHE.w.filter((ws) => ws[0][0] === 1).length;
+    body = text(100, 95, `${fmt(CACHE.clocks)} − 14,784 = ${fmt(CACHE.clocks - 14784)}`, 60) +
+      text(100, 195, `${fmt(fetch)} − (1,536 × 4) = ${fmt(fetch - 1536 * 4)}`, 52, "#9fb3b9") +
+      text(100, 295, "25 × (15 − 4) = 275", 56, "#4d7dff") +
+      text(100, 395, `${fmt(CACHE.clocks - 14784)} = 275 + 50 + 129`, 52);
+  }
+  el.innerHTML = `<svg viewBox="0 0 1600 480" role="img">${body}</svg>`;
+}
 function words() {
   const s = STEPS[stepIdx];
   const CH = [...new Set(mod.steps.map((n) => STEPS[n - 1].ch))];
   $("chapter").innerHTML = `<small>${mod.id.toUpperCase()} · ${CH.indexOf(s.ch) + 1} of ${CH.length}</small>${s.ch}`;
   $("cap").querySelector(".h").textContent = s.h; $("cap").querySelector(".s").textContent = s.s;
+  $("cap").querySelector(".h").classList.toggle("blank", s.g4fact !== undefined);
+  $("cap").querySelector(".s").classList.toggle("blank", s.g4fact !== undefined);
+  drawG4(s.g4fact);
   $("cap").style.opacity = 1; $("chapter").style.opacity = 1;
   const runOn = STATES[stepIdx].run > 0.5;
   $("cap").style.bottom = runOn ? "132px" : "132px";

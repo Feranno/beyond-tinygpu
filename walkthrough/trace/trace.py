@@ -1,6 +1,5 @@
 """Records every clock of the ball on one design: each warp's stage, program counter, active threads,
-fetch-ahead, and block. Writes ../page/assets/run.json (two warps) or run_tiny.json (tiny-gpu's design).
-Run with `make` in this folder (both designs), or `make -C walkthrough/trace` from the repo root."""
+fetch-ahead, and block. Run with `make` in this folder, then run ../prep_run.py."""
 import json
 import os
 import sys
@@ -16,8 +15,10 @@ sys.path.insert(0, str(ROOT / "asm"))
 from assembler import assemble  # noqa: E402
 import isa  # noqa: E402
 
-TWO = os.environ.get("DESIGN") == "two-warps"
-OUT = Path(os.environ.get("OUT", HERE / ("ball_two_warps.json" if TWO else "ball_tiny.json")))
+DESIGN = os.environ.get("DESIGN", "tiny")
+TINY = DESIGN == "tiny"
+WARPS = 2 if DESIGN == "two-warps" else 1
+OUT = Path(os.environ.get("OUT", HERE / f"ball_{DESIGN.replace('-', '_')}.json"))
 MATH = {2, 3, 4, 5, 6}                     # CMP ADD SUB MUL DIV: clocks when the ALUs compute
 
 
@@ -29,10 +30,10 @@ def val(h, d=0):
 def warps(dut):
     """[(stage, pc, active, fetch-ahead state, fetch-ahead pc, block)] for each warp this clock."""
     core = dut.gpu_inst.cores[0].u.core_inst
-    if not TWO:                            # tiny-gpu's core: every lane of the block runs
+    if TINY:                            # tiny-gpu's core: every lane of the block runs
         return [(val(core.core_state), val(core.current_pc), (1 << val(core.thread_count)) - 1, 0, 0, val(core.block_id))]
     out = []
-    for w in range(2):
+    for w in range(WARPS):
         h = core.warp[w]
         act = val(h.active)
         out.append((val(h.core_state), val(h.current_pc), act, val(h.pf_state), val(h.pf_pc), (val(core.block_id) >> (8 * w)) & 0xFF))
@@ -68,7 +69,13 @@ async def ball(dut):
     await FallingEdge(dut.clk)
     out = [val(dut.mem.dmem[i], -1) for i in range(256)]
     clocks = val(dut.cycles)
-    OUT.write_text(json.dumps({"design": "two-warps" if TWO else "tiny-gpu", "clocks": clocks, "program": program,
+    OUT.write_text(json.dumps({"design": "tiny-gpu" if TINY else DESIGN, "clocks": clocks, "program": program,
                                "out": out, "want": want, "trace": rows}))
     wrong = sum(o != w for o, w in zip(out[:255], want[:255]))
-    dut._log.info(f"ball on {'two warps' if TWO else "tiny-gpu's design"}: {clocks:,} clocks, {wrong} wrong pixels")
+    dut._log.info(f"ball on {DESIGN}: {clocks:,} clocks, {wrong} wrong pixels")
+    # BET-7's ball ladder fixes the reference configuration at 32 cache lines.
+    expected = {"tiny": (30849, 46), "divergence": (31809, 0), "cache": (15238, 0),
+                "pipeline": (9416, 0), "two-warps": (4907, 0)}
+    default_two = "-Ptrace_top.WARPS=2 -Ptrace_top.ICL=32 -Ptrace_top.DIV=1 -Ptrace_top.PIPE=1"
+    if os.environ.get("ICL", "32") == "32" and (DESIGN != "two-warps" or os.environ.get("TWO_WARPS", default_two) == default_two):
+        assert (clocks, wrong) == expected[DESIGN]
