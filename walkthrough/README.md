@@ -13,6 +13,7 @@ Every file in `page/assets/` is made by a script here. Rerunning the scripts rep
 | Asset | Made by | From |
 |---|---|---|
 | `run.json`, `run_tiny.json` | `trace/` (cocotb), then `prep_run.py` | `rtl/` and `kernels/ball.asm` |
+<!-- Prompt: describe run_divergence.json, run_cache.json and run_pipeline.json. -->
 | `die-0.jpg`, `die-1.jpg`, `die-tiny.jpg`, `hires.jpg`, `hires2.jpg` | `layout/render.py` | the GDS of each layout |
 | `regs.json`, `hires.json`, `hires2.json` | `layout/cells.py` | the two-warps GDS and netlist |
 | `section.json` | `layout/section.py` | the two-warps GDS |
@@ -24,13 +25,13 @@ The five images are 20 MB, so they aren't in git: `make fetch` downloads them, a
 
 `trace/trace_top.sv` puts one core of `rtl/gpu.sv` on `fixed_memory.sv`, a memory that answers every request in 10 clocks. `trace.py` launches the ball's 255 threads and records each warp's stage, program counter, active threads, fetch-ahead state and block on every clock. It checks the output against `isa.py`, a 32-line model of the instruction set.
 
-Two builds, with the switches on `gpu.sv`:
+<!-- Prompt: describe the divergence, cache and pipeline builds alongside the two builds below. -->
 
 - **tiny-gpu's design**: every switch off. 30,849 clocks; 46 of 255 pixels wrong, because it follows thread 0 at the ball's one branch.
 - **two warps**: `WARPS=2`, `ICACHE_LINES=32`, `DIVERGE=1`, `PIPELINE=1`. 4,907 clocks, every pixel right.
 
 ```sh
-make -C walkthrough run        # about 10 s with Icarus Verilog
+make -C walkthrough run
 ```
 
 ### The layouts

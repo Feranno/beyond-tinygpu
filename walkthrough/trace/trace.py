@@ -73,7 +73,7 @@ async def ball(dut):
                                "out": out, "want": want, "trace": rows}))
     wrong = sum(o != w for o, w in zip(out[:255], want[:255]))
     dut._log.info(f"ball on {DESIGN}: {clocks:,} clocks, {wrong} wrong pixels")
-    # BET-7's ball ladder fixes the reference configuration at 32 cache lines.
+    # These counts apply to the reference builds with 32 cache lines.
     expected = {"tiny": (30849, 46), "divergence": (31809, 0), "cache": (15238, 0),
                 "pipeline": (9416, 0), "two-warps": (4907, 0)}
     default_two = "-Ptrace_top.WARPS=2 -Ptrace_top.ICL=32 -Ptrace_top.DIV=1 -Ptrace_top.PIPE=1"

@@ -488,8 +488,8 @@ const STEPS = [
   { ch: "Side by side", race: 3000, cam: cmpView, set: { run: 0, play: 0, dim: 0, cmp: 1, tiny: 1 }, panel: 1, dur: 1.0, h: "", s: "" },
   { ch: "What's next", cam: cmpView, set: { cmp: 0, die: 0, tiny: 0, next: 1 }, panel: 1, h: "", s: "" },
 ];
-// G4: the prose remains blank; the arithmetic and traces are sourced from the RTL runs.
-// Model and cache-miss accounting: the earlier back-of-envelope bench; cache background:
+// G4 prose is left blank. DIV and CACHE contain the RTL measurements.
+// Background: Fatahalian and Houston, CACM 51(10), 2008; Lindholm et al., IEEE Micro 28(2), 2008;
 // MIT 6.004 L14, https://computationstructures.org/lectures/caches/caches.html.
 for (let fact = 0; fact < 4; fact++) STEPS.push({ ch: "", cam: dieView,
   set: { open: 0, die: 0, dim: 0, r5: 0, t0: 0, rest: 0, parts: {}, run: 0, cmp: 0, tiny: 0, next: 0 },
@@ -769,11 +769,28 @@ function drawG4(which) {
       body += slice.map((ws, i) => `<rect x="${x + i * 13}" y="350" width="11" height="48" fill="${ws[0][0] === 1 ? "#4d7dff" : "#53656c"}"/>`).join("");
     }
   } else {
-    const fetch = CACHE.w.filter((ws) => ws[0][0] === 1).length;
-    body = text(100, 95, `${fmt(CACHE.clocks)} − 14,784 = ${fmt(CACHE.clocks - 14784)}`, 60) +
-      text(100, 195, `${fmt(fetch)} − (1,536 × 4) = ${fmt(fetch - 1536 * 4)}`, 52, "#9fb3b9") +
-      text(100, 295, "25 × (15 − 4) = 275", 56, "#4d7dff") +
-      text(100, 395, `${fmt(CACHE.clocks - 14784)} = 275 + 50 + 129`, 52);
+    const spans = (run) => {
+      const out = [];
+      for (let i = 0; i < run.w.length;) {
+        if (run.w[i][0][0] !== 1) { i++; continue; }
+        let j = i + 1;
+        while (j < run.w.length && run.w[j][0][0] === 1 && run.w[j][0][1] === run.w[i][0][1]) j++;
+        out.push(j - i); i = j;
+      }
+      return out;
+    };
+    const before = spans(DIV), after = spans(CACHE);
+    const uncached = Math.min(...before), hit = Math.min(...after), miss = Math.max(...after);
+    const misses = after.filter((length) => length > hit).length;
+    const fetch = after.reduce((sum, length) => sum + length, 0);
+    const cold = misses * (uncached - hit), overhead = misses * (miss - uncached);
+    const other = CACHE.clocks - fetch - (14784 - after.length * hit);
+    body = text(100, 65, `${fmt(CACHE.clocks)} − 14,784 = ${fmt(CACHE.clocks - 14784)}`, 50) +
+      text(100, 140, `${fmt(fetch)} − (${fmt(after.length)} × ${hit}) = ${fmt(fetch - after.length * hit)}`, 46, "#9fb3b9") +
+      text(100, 215, `${misses} × (${uncached} − ${hit}) = ${cold}`, 48, "#4d7dff") +
+      text(100, 290, `${misses} × (${miss} − ${uncached}) = ${overhead}`, 46, "#9fb3b9") +
+      text(100, 365, `${fmt(CACHE.clocks - fetch)} − ${fmt(14784 - after.length * hit)} = ${other}`, 46, "#9fb3b9") +
+      text(100, 440, `${fmt(CACHE.clocks - 14784)} = ${cold} + ${overhead} + ${other}`, 46);
   }
   el.innerHTML = `<svg viewBox="0 0 1600 480" role="img">${body}</svg>`;
 }
