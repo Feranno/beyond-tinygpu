@@ -1,8 +1,10 @@
 <!doctype html>
 <!--
-  beyond-tinygpu, step by step: both designs drawing the ball, then from the layout down to one transistor,
-  back up to the GPU's parts, and the ball program running through them, clock by clock.
-  It plays on its own. Click the right or left half, or use the arrow keys, to move. Space: pause. Home: start.
+  beyond-tinygpu, step by step, in modules: the whole system (both designs drawing the ball), the GPU design
+  track, then the RTL track from gates down to one transistor.
+  The page plays one module on its own and stops at its end. Click the right or left half, or use the arrow keys,
+  to move; Back and Next cross into the neighbouring module. Space: pause. Home: the module's first step.
+  M: the module menu.
 
   Every asset is made by a script in ../ (see ../README.md):
   - assets/die-*.jpg, hires*.jpg: the layouts' real shapes in chosen colours (layout/render.py)
@@ -244,8 +246,8 @@
 <div class="t" id="loading">Loading the chip's images</div>
 <div class="t" id="cap"><div class="h"></div><div class="s"></div></div>
 <i class="edge" id="edgeL"></i><i class="edge" id="edgeR"></i>
-<div class="t" id="menu" role="menu" aria-label="Modules"></div>
-<div class="t" id="nav"><button id="prev">Back</button><button id="pause">Pause</button><button id="modbtn" aria-haspopup="true">Modules</button><div class="bar"></div><span class="num"></span><button id="next">Next</button></div>
+<div class="t" id="menu" aria-label="Modules"></div>
+<div class="t" id="nav"><button id="prev">Back</button><button id="pause">Pause</button><button id="modbtn" aria-expanded="false" aria-controls="menu">Modules</button><div class="bar"></div><span class="num"></span><button id="next">Next</button></div>
 </div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
@@ -843,7 +845,7 @@ function drawMenu() {
     a.querySelector(".cnt b").style.width = 100 * n / m.steps.length + "%";
   });
 }
-function toggleMenu(on = !$("menu").classList.contains("open")) { $("menu").classList.toggle("open", on); if (on) setAuto(false); }
+function toggleMenu(on = !$("menu").classList.contains("open")) { $("menu").classList.toggle("open", on); $("modbtn").setAttribute("aria-expanded", on); if (on) setAuto(false); }
 $("modbtn").onclick = () => toggleMenu();
 $("menu").addEventListener("click", (e) => {
   const a = e.target.closest("a"); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -852,7 +854,7 @@ $("menu").addEventListener("click", (e) => {
   history.replaceState(null, "", a.getAttribute("href"));
 });
 const Q = new URLSearchParams(location.search);
-// ?module=<id> opens a module, and ?step=k its k-th step. ?step=N alone is today's step N. A module that isn't listed opens m0.
+// ?module=<id> opens a module, and ?step=k its k-th step. ?step=N alone is today's step N. A module that isn't listed is ignored: with ?step=N the page opens today's step N, without it m0.
 const asked = MODULES.find((m) => m.id === (Q.get("module") ?? "").toLowerCase());
 const askedStep = Math.round(+Q.get("step")) || 1;
 if (asked) open(asked, Math.max(0, Math.min(asked.steps.length - 1, askedStep - 1)), true);
