@@ -2,8 +2,6 @@
 
 A small GPU in SystemVerilog that rebuilds [tiny-gpu](https://github.com/adam-maj/tiny-gpu)'s design, adds four of the features it leaves out (an instruction cache, branch divergence, warps and pipelining), and measures what each one buys.
 
-**[Step through the chip →](https://feranno.github.io/projects/beyond-tinygpu/step/)** · **[Read the course that builds it →](https://feranno.github.io/beyond-tinygpu-course/)**
-
 [![The two-warps layout, coloured by layer](docs/img/walkthrough.jpg)](https://feranno.github.io/projects/beyond-tinygpu/step/)
 
 The walkthrough starts at the layout and goes down to one transistor. It comes back up to the GPU's parts, then runs a 25-instruction shader through them clock by clock, next to tiny-gpu's design. Every shape comes from the layout file, and every clock from a simulation of `rtl/`.
@@ -19,16 +17,6 @@ On that shader, a shaded ball of 255 pixels on one core with memory answering in
 | Layout, SkyWater 130 nm | 509 × 226 µm, 7,174 logic cells | 1,378 × 226 µm, 17,063 logic cells |
 
 Both layouts pass Tiny Tapeout's checks. Neither has been manufactured.
-
-## Contents
-
-- [The design, briefly](#the-design-briefly)
-- [Where the clocks go](#where-the-clocks-go)
-- [How we know the numbers are right](#how-we-know-the-numbers-are-right)
-- [What each feature buys](#what-each-feature-buys)
-- [What's still left out](#whats-still-left-out)
-- [Run it](#run-it)
-- [What's in the repo](#whats-in-the-repo)
 
 # The design, briefly
 
@@ -187,7 +175,7 @@ At latency 10, going from 2 warps to 4 only takes the tumour classifier from 40,
 
 # Run it
 
-You'll need [Icarus Verilog](https://steveicarus.github.io/iverilog/usage/installation.html) 12 or newer and [cocotb](https://docs.cocotb.org/en/stable/install.html) 2.x:
+You'll need Icarus Verilog 12 or newer and cocotb 2.x:
 
 ```sh
 brew install icarus-verilog      # or: sudo apt install iverilog
@@ -204,7 +192,7 @@ python3 programs/show.py                  # all nine running live in a browser p
 make walkthrough                          # the step-through, at http://localhost:8804
 ```
 
-The feature measurements need [Verilator](https://verilator.org): `python3 programs/beyond.py`, and `python3 programs/life/life.py` for pipelining. `sh programs/web/build.sh` compiles the same SystemVerilog to WebAssembly, so the nine programs run in a browser tab.
+The feature measurements need Verilator: `python3 programs/beyond.py`, and `python3 programs/life/life.py` for pipelining. `sh programs/web/build.sh` compiles the same SystemVerilog to WebAssembly, so the nine programs run in a browser tab.
 
 [`walkthrough/`](walkthrough/README.md) says how each of the walkthrough's assets is made, and how to rebuild them from the layouts.
 
@@ -222,10 +210,4 @@ docs/         reference.md and the diagrams above
 
 The layouts are built in [tt-beyond-tinygpu](https://github.com/Feranno/tt-beyond-tinygpu): `main` is tiny-gpu's design, `two-warps` is the build in the walkthrough.
 
-To build the GPU yourself one tested part at a time, see [beyond-tinygpu-course](https://github.com/Feranno/beyond-tinygpu-course). **[Read the course online →](https://feranno.github.io/beyond-tinygpu-course/)**: all 17 steps with their guides and the worked code for every part, read-only. To write the code and run the tests, clone the course and run `make playground`.
-
-## Next steps
-
-- [ ] Add pipelining to `programs/beyond.py`, so all nine programs are measured with it
-- [ ] Add memory coalescing, and measure it on the same nine programs
-- [ ] Submit the two-warps layout for manufacturing
+To build the GPU yourself one tested part at a time, see [beyond-tinygpu-course](https://github.com/Feranno/beyond-tinygpu-course). To write the code and run the tests, clone the course and run `make playground`.
