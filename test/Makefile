@@ -7,9 +7,14 @@ SIM          ?= icarus
 TOPLEVEL_LANG = verilog
 DUT          ?= alu
 
-# RTL=<folder> tests another copy of the GPU instead of rtl/.
+# RTL=<folder> tests another copy of the GPU instead of rtl/ (relative to test/).
 RTL     ?= ../rtl
-RTL_DIR := $(abspath $(RTL))
+# Make splits a prerequisite list at every space, so spaces in a folder name
+# such as "My Projects" are escaped here; the shell reads the same escape in
+# the compile command. The default stays relative so the checkout's own path never
+# enters the list ($(abspath) would add it, and it cannot take spaced names).
+space   := $(empty) $(empty)
+RTL_DIR := $(subst $(space),\$(space),$(RTL))
 
 # Each test compiles only the module under test plus the modules it places
 # inside itself, so a broken module only fails its own tests.
