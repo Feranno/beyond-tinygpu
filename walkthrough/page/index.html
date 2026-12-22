@@ -1,8 +1,10 @@
 <!doctype html>
 <!--
-  beyond-tinygpu, step by step: both designs drawing the ball, then from the layout down to one transistor,
-  back up to the GPU's parts, and the ball program running through them, clock by clock.
-  It plays on its own. Click the right or left half, or use the arrow keys, to move. Space: pause. Home: start.
+  beyond-tinygpu, step by step, in modules: the whole system (both designs drawing the ball), the GPU design
+  track, then the RTL track from gates down to one transistor.
+  The page plays one module on its own and stops at its end. Click the right or left half, or use the arrow keys,
+  to move; Back and Next cross into the neighbouring module. Space: pause. Home: the module's first step.
+  M: the module menu.
 
   Every asset is made by a script in ../ (see ../README.md):
   - assets/die-*.jpg, hires*.jpg: the layouts' real shapes in chosen colours (layout/render.py)
@@ -10,6 +12,27 @@
   - assets/part-*.png, parts.json: every placed cell sorted by the part it drives (layout/map.py, layout/parts.py)
   - assets/run.json, run_tiny.json: every clock of the ball on rtl/, one core, memory answering in 10 clocks
     (trace/, then prep_run.py)
+
+  Modules. The 40 steps are grouped into modules (MODULES in the script); each step is unchanged and sits in
+  exactly one. ?module=<id> opens a module, ?module=<id>&step=k its k-th step, and ?step=N alone still opens
+  today's step N, numbered as before the grouping. Module titles and intros are left empty on purpose.
+  Planned map; a module with no steps yet is not listed in MODULES, so the page hides it:
+    m0  The whole system
+    GPU design track, read first:
+      g1  Execution model: SIMT                 (no steps yet)
+      g2  Where the clocks go
+      g3  Divergence                            (no steps yet)
+      g4  Instruction cache
+      g5  Fetch-ahead
+      g6  Warps
+      g7  Limits and cost
+    RTL track:
+      r1  The design as files                   (no steps yet)
+      r2  Handshakes and state machines         (no steps yet)
+      r3  How we know it's right                (no steps yet)
+      r4  From RTL to gates
+      r5  From gates to a chip
+      r6  Into the silicon                      (optional)
 -->
 <html lang="en"><head><meta charset="utf-8"><title>beyond-tinygpu, step by step</title><link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -48,6 +71,22 @@
   #nav .bar i { overflow: hidden; }
   #nav .bar i b { display: block; height: 100%; width: 0; background: #e8f4f6; }
   #nav #pause { min-width: 104px; }
+  #nav #modbtn { min-width: 104px; }
+  /* the module menu */
+  #menu { position: absolute; left: 96px; bottom: 112px; width: 1180px; max-height: 880px; overflow: auto; padding: 14px; border-radius: 14px; display: none;
+    background: #05090e; border: 1px solid rgba(255,255,255,.18); }
+  #menu.open { display: block; }
+  #menu a { display: grid; grid-template-columns: 56px 330px 1fr 250px; gap: 18px; align-items: baseline; padding: 11px 14px; border-radius: 10px; color: var(--text); text-decoration: none; }
+  #menu a:hover, #menu a:focus-visible { background: rgba(255,255,255,.1); outline: none; }
+  #menu a.here { background: rgba(0,209,255,.14); }
+  #menu .id { font: 500 20px/1 "JetBrains Mono", monospace; color: var(--muted); }
+  #menu .mt { font: 400 30px/1.15 "Instrument Serif", serif; }
+  #menu .mi { font: 400 20px/1.4 Inter; color: #c9d6da; }
+  #menu .mt:empty::before { content: "Title"; color: #5d6f75; font-style: italic; }
+  #menu .mi:empty::before { content: "Intro"; color: #5d6f75; font-style: italic; }
+  #menu .cnt { white-space: nowrap; text-align: right; font: 400 18px/1.2 "JetBrains Mono", monospace; color: var(--muted); }
+  #menu .cnt i { display: block; height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); margin-top: 8px; overflow: hidden; }
+  #menu .cnt i b { display: block; height: 100%; background: #e8f4f6; }
   #nav button:disabled { opacity: .4; cursor: default; }
   /* click the left half to go back, the right half to go on; an arrow at the edge says which */
   .edge { position: absolute; top: 50%; width: 20px; height: 20px; margin-top: -10px; border: solid #e8f4f6; border-width: 3px 0 0 3px; opacity: 0; transition: opacity .2s; pointer-events: none; }
@@ -159,7 +198,8 @@
     <div class="stat"><b id="salu">0%</b>of ALU slots used so far</div>
   </div>
 </div>
-<script>if (!new URLSearchParams(location.search).has("step")) document.documentElement.classList.add("early");
+<script>{ const q = new URLSearchParams(location.search);   // the opening is the first step of module m0, so only a link to it draws it early
+  if (!q.has("step") && (!q.has("module") || q.get("module").toLowerCase() === "m0")) document.documentElement.classList.add("early"); }
 { const s = Math.min(innerWidth / 1920, innerHeight / 1080); document.getElementById("frame").style.transform = `scale(${s}) translate(-50%, -50%)`; }</script>
 <div class="t" id="open">
   <div><h1>Two GPUs draw the same ball</h1>
@@ -206,7 +246,8 @@
 <div class="t" id="loading">Loading the chip's images</div>
 <div class="t" id="cap"><div class="h"></div><div class="s"></div></div>
 <i class="edge" id="edgeL"></i><i class="edge" id="edgeR"></i>
-<div class="t" id="nav"><button id="prev">Back</button><button id="pause">Pause</button><div class="bar"></div><span class="num"></span><button id="next">Next</button></div>
+<div class="t" id="menu" aria-label="Modules"></div>
+<div class="t" id="nav"><button id="prev">Back</button><button id="pause">Pause</button><button id="modbtn" aria-expanded="false" aria-controls="menu">Modules</button><div class="bar"></div><span class="num"></span><button id="next">Next</button></div>
 </div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
@@ -441,7 +482,21 @@ const STEPS = [
   { ch: "Side by side", race: 3000, cam: cmpView, set: { run: 0, play: 0, dim: 0, cmp: 1, tiny: 1 }, panel: 1, dur: 1.0, h: "", s: "" },
   { ch: "What's next", cam: cmpView, set: { cmp: 0, die: 0, tiny: 0, next: 1 }, panel: 1, h: "", s: "" },
 ];
-// resolve each step's full state from the ones before it
+STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the step's identity
+// The modules. A step belongs to exactly one, by its number above; titles and intros are the captain's to write.
+const MODULES = [
+  { id: "m0", title: "", intro: "", steps: [1, 30, 39] },
+  { id: "g2", title: "", intro: "", steps: [31, 32, 33, 34, 35] },
+  { id: "g4", title: "", intro: "", steps: [25] },
+  { id: "g5", title: "", intro: "", steps: [26] },
+  { id: "g6", title: "", intro: "", steps: [24, 36, 37, 38] },
+  { id: "g7", title: "", intro: "", steps: [40] },
+  { id: "r4", title: "", intro: "", steps: [19, 20, 21, 22, 23] },
+  { id: "r5", title: "", intro: "", steps: [2, 3, 4, 27, 28, 29] },
+  { id: "r6", title: "", intro: "", optional: true, steps: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] },
+];
+// resolve each step's full state from the ones before it, in today's order, so each step looks as it always did
+
 const ZERO = { k3: 0, front: 1, L: Object.fromEntries(NAMES.map((n) => [n, 0])), glass: 0, glassO: 0, nk: 0, beol: 1, channel: 0, flop: 0,
   die: 0, tiny: 0, cmp: 0, next: 0, open: 0, hires: 0, hires2: 0, dim: 0, parts: Object.fromEntries(Object.keys(PCOL).map((g) => [g, 0])), r5: 0, t0: 0, rest: 0, run: 0, clock: 1, strip: 0, play: 0 };
 const STATES = [];
@@ -655,15 +710,34 @@ function draw(s, step, k, tNow) {
 
 // ---------- step control ----------
 let stepIdx = 0, from = STATES[0], fromT = 0, dur = 0.01, labelEls = [];
+let mod = MODULES[0], pos = 0;                                  // stepIdx is today's step number - 1; pos is the place inside mod
 const bar = $("nav").querySelector(".bar");
-bar.innerHTML = STEPS.map((s, i) => `<i class="${i && s.ch !== STEPS[i - 1].ch ? "ch" : ""}"><b></b></i>`).join("");
-const fills = [...bar.querySelectorAll("b")];
-const first = () => stepIdx === 0, last = () => stepIdx === STEPS.length - 1;
-const move = (d) => { const i = stepIdx + d; if (i >= 0 && i < STEPS.length) go(i); };
+let fills = [];
+const seen = new Set();
+const lastInMod = () => pos === mod.steps.length - 1;
+const first = () => mod === MODULES[0] && pos === 0;
+const last = () => mod === MODULES[MODULES.length - 1] && lastInMod();
+function buildBar() {
+  bar.innerHTML = mod.steps.map((n, i) => `<i class="${i && STEPS[n - 1].ch !== STEPS[mod.steps[i - 1] - 1].ch ? "ch" : ""}"><b></b></i>`).join("");
+  fills = [...bar.querySelectorAll("b")];
+}
+function open(m, p, instant = false) {
+  if (m !== mod || !fills.length) { mod = m; buildBar(); }
+  pos = p; go(m.steps[p] - 1, instant);
+}
+const moduleOf = (n) => MODULES.find((m) => m.steps.includes(n));
+const openStep = (i, instant = false) => { const n = Math.max(1, Math.min(STEPS.length, i + 1)); const m = moduleOf(n); open(m, m.steps.indexOf(n), instant); };
+// Back from the first step of a module goes to the last of the one before it, so the modules also read straight through
+const move = (d) => {
+  let m = mod, p = pos + d;
+  if (p < 0) { const k = MODULES.indexOf(m) - 1; if (k < 0) return; m = MODULES[k]; p = m.steps.length - 1; }
+  else if (p >= m.steps.length) { const k = MODULES.indexOf(m) + 1; if (k >= MODULES.length) return; m = MODULES[k]; p = 0; }
+  open(m, p);
+};
 function words() {
   const s = STEPS[stepIdx];
-  const CH = [...new Set(STEPS.map((x) => x.ch))];
-  $("chapter").innerHTML = `<small>${CH.indexOf(s.ch) + 1} of ${CH.length}</small>${s.ch}`;
+  const CH = [...new Set(mod.steps.map((n) => STEPS[n - 1].ch))];
+  $("chapter").innerHTML = `<small>${mod.id.toUpperCase()} · ${CH.indexOf(s.ch) + 1} of ${CH.length}</small>${s.ch}`;
   $("cap").querySelector(".h").textContent = s.h; $("cap").querySelector(".s").textContent = s.s;
   $("cap").style.opacity = 1; $("chapter").style.opacity = 1;
   const runOn = STATES[stepIdx].run > 0.5;
@@ -676,7 +750,8 @@ function words() {
     $("legend").innerHTML = `<div class="n" style="color:${PCOL[g]}">${P[g].share}%</div><div class="l">of the logic area · ${fmt(P[g].cells)} cells</div>`;
     $("legend").style.opacity = 1;
   } else $("legend").style.opacity = 0;
-  $("nav").querySelector(".num").textContent = `${stepIdx + 1} / ${STEPS.length}`;
+  $("nav").querySelector(".num").textContent = `${pos + 1} / ${mod.steps.length}`;
+  seen.add(s.n); drawMenu();
   $("prev").disabled = first(); $("next").disabled = last();
   $("labels").innerHTML = ""; labelEls = [];
   for (const l of s.labels ?? []) {
@@ -712,7 +787,7 @@ const HOLD = STEPS.map((s) => {
 });
 function setAuto(on) { auto = on; $("pause").textContent = on ? "Pause" : "Play"; }
 function togglePlayer() {
-  if (!auto && last() && !racing && !(STEPS[stepIdx].race && raceClock < TINY.clocks)) { setAuto(true); go(0); return; }
+  if (!auto && lastInMod() && !racing && !(STEPS[stepIdx].race && raceClock < TINY.clocks)) { setAuto(true); open(mod, 0); return; }
   setAuto(!auto);
   const s = STEPS[stepIdx];                                      // the step's own animation stops and starts with it
   if (s.playStep) {
@@ -729,19 +804,19 @@ function tick(dt, settled) {
   const wait = !window.ready && needs(STATES[stepIdx]).some((o) => !here(o));
   $("loading").style.opacity = wait ? 1 : 0;
   if (auto && settled && !wait) {
-    if (last()) { if (!racing) setAuto(false); }                  // let a race on the last step finish
+    if (lastInMod()) { if (!racing) setAuto(false); }             // the player plays one module; a race on its last step finishes first
     else if ((held += dt) >= HOLD[stepIdx]) move(1);
   }
-  const p = stepIdx;
-  fills.forEach((el, i) => { el.style.width = i < p || last() ? "100%" : i > p ? "0" : `${Math.min(1, held / HOLD[stepIdx]) * 100}%`; });
+  fills.forEach((el, i) => { el.style.width = i < pos || lastInMod() ? "100%" : i > pos ? "0" : `${Math.min(1, held / HOLD[stepIdx]) * 100}%`; });
 }
 $("pause").onclick = togglePlayer;
-const CONTROL = "button, input, a";
+const CONTROL = "button, input, a, #menu";
 const side = (e) => e.target.closest?.(CONTROL) ? "" : e.clientX < innerWidth / 2 ? "left" : "right";
 const showSide = (v) => { document.documentElement.classList.toggle("left", v === "left" && !first()); document.documentElement.classList.toggle("right", v === "right" && !last()); };
 addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") showSide(side(e)); });
 document.documentElement.addEventListener("pointerleave", () => showSide(""));
 addEventListener("click", (e) => {
+  if ($("menu").classList.contains("open") && !e.target.closest?.("#menu, #modbtn")) { toggleMenu(false); return; }
   const v = side(e);
   if (!v || String(getSelection())) return;                      // a control, or text just selected
   move(v === "left" ? -1 : 1);
@@ -754,13 +829,40 @@ addEventListener("keydown", (e) => {
   if (e.key === " ") { if (e.target.tagName !== "BUTTON") { e.preventDefault(); togglePlayer(); } return; }
   if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); move(1); }
   if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); move(-1); }
-  if (e.key === "Home") go(0);
+  if (e.key === "Home") open(mod, 0);
+  if (e.key === "m" || e.key === "M") toggleMenu();
+  if (e.key === "Escape") toggleMenu(false);
+});
+// ---------- the module menu ----------
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function drawMenu() {
+  const menu = $("menu");
+  if (!menu.firstChild) menu.innerHTML = MODULES.map((m) => `<a href="?module=${m.id}" data-m="${m.id}"><span class="id">${m.id.toUpperCase()}</span><span class="mt">${m.title}</span><span class="mi">${m.intro}</span><span class="cnt"><span></span><i><b></b></i></span></a>`).join("");
+  menu.querySelectorAll("a").forEach((a, i) => {
+    const m = MODULES[i], n = m.steps.filter((x) => seen.has(x)).length;
+    a.classList.toggle("here", m === mod);
+    a.querySelector(".cnt span").textContent = `${m.optional ? "optional · " : ""}${n} / ${m.steps.length}`;
+    a.querySelector(".cnt b").style.width = 100 * n / m.steps.length + "%";
+  });
+}
+function toggleMenu(on = !$("menu").classList.contains("open")) { $("menu").classList.toggle("open", on); $("modbtn").setAttribute("aria-expanded", on); if (on) setAuto(false); }
+$("modbtn").onclick = () => toggleMenu();
+$("menu").addEventListener("click", (e) => {
+  const a = e.target.closest("a"); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault(); toggleMenu(false);
+  setAuto(!reduced); open(MODULES.find((m) => m.id === a.dataset.m), 0);
+  history.replaceState(null, "", a.getAttribute("href"));
 });
 const Q = new URLSearchParams(location.search);
-go(+(Q.get("step") ?? 1) - 1, true);
+// ?module=<id> opens a module, and ?step=k its k-th step. ?step=N alone is today's step N. A module that isn't listed is ignored: with ?step=N the page opens today's step N, without it m0.
+const asked = MODULES.find((m) => m.id === (Q.get("module") ?? "").toLowerCase());
+const askedStep = Math.round(+Q.get("step")) || 1;
+if (asked) open(asked, Math.max(0, Math.min(asked.steps.length - 1, askedStep - 1)), true);
+else if (Q.has("step")) openStep(askedStep - 1, true);
+else open(MODULES[0], 0, true);
 // Plays on its own, except from a link to one step or for someone who asked for less motion
-setAuto(!Q.has("step") && !matchMedia("(prefers-reduced-motion: reduce)").matches);
-if (auto) racing = true; else raceClock = TINY.clocks;           // opened paused: show how the race ended
+setAuto(!Q.has("step") && !reduced);
+if (auto && STEPS[stepIdx].race) racing = true; else raceClock = TINY.clocks;   // opened paused: show how the race ended
 function frame() {
   const now = performance.now() / 1000, dt = Math.min(0.1, now - lastT);   // a hidden tab doesn't skip ahead
   if (racing) { raceClock = Math.min(TINY.clocks, raceClock + dt * (STEPS[stepIdx].race ?? RSPEED)); if (raceClock >= TINY.clocks) { racing = false; $("rp").textContent = "Play again"; } }
@@ -772,8 +874,8 @@ function frame() {
   requestAnimationFrame(frame);
 }
 frame();
-window.goStep = (i) => { setAuto(false); go(i, true); };
-window.player = () => ({ step: stepIdx + 1, racing, auto, held, hold: HOLD, playClock, raceClock });
+window.goStep = (i) => { setAuto(false); openStep(i, true); };
+window.player = () => ({ module: mod.id, pos: pos + 1, of: mod.steps.length, step: stepIdx + 1, racing, auto, held, hold: HOLD, playClock, raceClock });
 
 
 window.ready = false; window.started = true;
