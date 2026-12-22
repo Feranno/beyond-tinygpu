@@ -1,5 +1,14 @@
 # beyond-tinygpu
 
+<!-- Scaffold for the hardware student reader. Replace each prompt with your own words, then delete this comment.
+1. [One sentence: what this is]
+2. [What you should already know]
+3. [The one picture to look at first, and what to notice in it]
+4. [Terms in the order you meet them: the term, your definition]
+5. [One example followed step by step]
+6. [Where to go next]
+-->
+
 A small GPU in SystemVerilog that rebuilds [tiny-gpu](https://github.com/adam-maj/tiny-gpu)'s design, adds four of the features it leaves out (an instruction cache, branch divergence, warps and pipelining), and measures what each one buys.
 
 [![The two-warps layout, coloured by layer](docs/img/walkthrough.jpg)](https://feranno.github.io/projects/beyond-tinygpu/step/)
