@@ -13,11 +13,12 @@ Every file in `page/assets/` is made by a script here. Rerunning the scripts rep
 | Asset | Made by | From |
 |---|---|---|
 | `run.json`, `run_tiny.json` | `trace/` (cocotb), then `prep_run.py` | `rtl/` and `kernels/ball.asm` |
-<!-- Prompt: describe run_divergence.json, run_cache.json and run_pipeline.json. -->
 | `die-0.jpg`, `die-1.jpg`, `die-tiny.jpg`, `hires.jpg`, `hires2.jpg` | `layout/render.py` | the GDS of each layout |
 | `regs.json`, `hires.json`, `hires2.json` | `layout/cells.py` | the two-warps GDS and netlist |
 | `section.json` | `layout/section.py` | the two-warps GDS |
 | `part-*.png`, `parts.json`, `partbox.json` | `layout/map.py`, then `layout/parts.py` | the two-warps GDS and netlist |
+
+<!-- Prompt: describe run_divergence.json, run_cache.json and run_pipeline.json. -->
 
 The five images are 20 MB, so they aren't in git: `make fetch` downloads them, and `make layout` renders them.
 
