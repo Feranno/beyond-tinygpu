@@ -1,6 +1,7 @@
 # The walkthrough
 
-`page/` is the step-through [hosted on feranno.github.io](https://feranno.github.io/projects/beyond-tinygpu/step/): one static page using three.js, in 40 steps across 10 chapters. It plays on its own: click the right or left half, or use the arrow keys, to move, and press space to pause. `?step=N` opens step N, paused.
+`page/` is the step-through [hosted on feranno.github.io](https://feranno.github.io/projects/beyond-tinygpu/step/): one static page using three.js. It plays on its own: click the right or left half, or use the arrow keys, to move, and press space to pause. `?step=N` opens step N, paused.
+<!-- Prompt: say how many steps the page has, how they are grouped into modules, and how ?module=<id> opens one. -->
 
 ```sh
 make -C walkthrough serve      # downloads the five layout images, then serves page/ at http://localhost:8804

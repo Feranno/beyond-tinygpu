@@ -60,13 +60,14 @@
   #legend .l { font: 400 22px/1.4 Inter; color: var(--muted); }
   #legend .row { font: 400 24px/1.55 Inter; }
   #legend b { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-left: 12px; vertical-align: -2px; }
-  #g4facts { position: absolute; left: 160px; right: 160px; top: 210px; height: 480px; display: none; align-items: center; justify-content: center; pointer-events: none; }
-  #g4facts.on { display: flex; }
-  #g4facts svg { width: 100%; height: 100%; }
-  #g4answer { position: absolute; left: 156px; top: 720px; display: none; font: 400 24px/1.4 Inter; color: #d6e2e5; }
-  #g4answer.on { display: block; }
-  #g4answer button { font: inherit; color: var(--text); background: #19252c; border: 1px solid #61757b; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
-  #g4answer span { margin-left: 18px; }
+  /* an exercise step: its figure, and the answer the reader reveals */
+  #exfig { position: absolute; left: 160px; right: 160px; top: 210px; height: 480px; display: none; align-items: center; justify-content: center; pointer-events: none; }
+  #exfig.on { display: flex; }
+  #exfig svg { width: 100%; height: 100%; }
+  #exans { position: absolute; left: 156px; top: 720px; display: none; font: 400 24px/1.4 Inter; color: #d6e2e5; }
+  #exans.on { display: block; }
+  #exans button { font: inherit; color: var(--text); background: #19252c; border: 1px solid #61757b; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
+  #exans span { margin-left: 18px; }
   /* step controls */
   #nav { left: 96px; right: 96px; bottom: 44px; display: flex; align-items: center; gap: 24px; opacity: 1; }
   #nav button { font: 500 22px/1 Inter; color: var(--text); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
@@ -254,8 +255,8 @@
 <div class="t" id="cap"><div class="h"></div><div class="s"></div></div>
 <i class="edge" id="edgeL"></i><i class="edge" id="edgeR"></i>
 <div class="t" id="menu" aria-label="Modules"></div>
-<div id="g4facts"></div>
-<div id="g4answer"><button type="button" aria-expanded="false">Show answer</button><span hidden></span></div>
+<div id="exfig"></div>
+<div id="exans"><button type="button" aria-expanded="false">Show answer</button><span hidden></span></div>
 <div class="t" id="nav"><button id="prev">Back</button><button id="pause">Pause</button><button id="modbtn" aria-expanded="false" aria-controls="menu">Modules</button><div class="bar"></div><span class="num"></span><button id="next">Next</button></div>
 </div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
@@ -510,19 +511,189 @@ const misses = afterFetch.filter((length) => length > hit).length;
 const fetchClocks = afterFetch.reduce((sum, length) => sum + length, 0);
 const cold = misses * (uncached - hit), overhead = misses * (miss - uncached);
 const other = CACHE.clocks - fetchClocks - (14784 - afterFetch.length * hit);
+// Exercise figures are SVG drawn in a 1600 x 480 box; the task, its input and the answer's form take the top 120.
+const text = (x, y, value, size = 54, fill = "#f2f7f8", attrs = "") =>
+  `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" font-family="monospace"${attrs}>${value}</text>`;
 const G4 = [
-  { h: "Why keep instructions on the chip?", s: "A block has up to four threads. Each block runs the same program; predict what happens when it can reuse instructions.", answer: "Faster: after the first fetch, later blocks can reuse cached instructions." },
-  { h: "Predict with a simple model", s: "A warp executes a block. This estimate counts instruction clocks and memory waits, then divides by the number of warps.", answer: "900 clocks: 100 more instruction issues × 9 clocks each, with one warp." },
-  { h: "Compare the RTL runs", s: "Only the instruction cache changes. A hit's cache response is one clock; the complete FETCH stage takes four clocks.", answer: `${fmt(DIV.clocks - CACHE.clocks)} fewer clocks; wrong pixels: ${DIV.wrong.length} without cache, ${CACHE.wrong.length} with cache.` },
-  { h: "Account for the prediction gap", s: `The cache run takes ${fmt(CACHE.clocks - 14784)} more clocks than the model predicts. The breakdown separates fetching from the other stages.`, answer: `${misses} × (${miss} − ${hit}) = ${fmt(misses * (miss - hit))} clocks saved if the cold misses were hits.` },
+  { h: "Why keep instructions on the chip?", s: "A block has up to four threads. Each block runs the same program; predict what happens when it can reuse instructions.", answer: "Faster: after the first fetch, later blocks can reuse cached instructions.",
+    ex: { task: "Predict faster or slower. Give one reason.", input: "DIV=1; ICL=0 → ICL=32", form: "faster / slower + reason",
+      figure: () => text(80, 205, "DIV=1: per-thread program counters", 36) +
+        text(80, 270, "ICL=0: no instruction cache", 36) +
+        text(80, 335, "ICL=32: 32 instruction-cache lines", 36, "#4d7dff") +
+        text(80, 410, "ball: 255 pixels · one core · memory: 10 clocks", 32) } },
+  { h: "Predict with a simple model", s: "A warp executes a block. This estimate counts instruction clocks and memory waits, then divides by the number of warps.", answer: "900 clocks: 100 more instruction issues × 9 clocks each, with one warp.",
+    ex: { task: "If N increases by 100, how many clocks are added?", input: "N=1,536; C=9; M=960; W=1", form: "a clock count",
+      figure: () => text(80, 190, "clocks = (N × C + M) / W", 48) +
+        text(80, 255, "N: instruction issues across blocks   C: clocks / issue", 30) +
+        text(80, 300, "M: estimated data-memory wait clocks   W: warps", 30) +
+        text(80, 370, "(1,536 × 9 + 960) / 1 = 14,784 clocks", 42, "#4d7dff") +
+        text(80, 425, "N=1,536 issues · C=9 clocks (4 fetch + 5 other)", 28) +
+        text(80, 465, "M=960 estimated wait clocks · W=1 warp", 28) } },
+  { h: "Compare the RTL runs", s: "Only the instruction cache changes. A hit's cache response is one clock; the complete FETCH stage takes four clocks.", answer: `${fmt(DIV.clocks - CACHE.clocks)} fewer clocks; wrong pixels: ${DIV.wrong.length} without cache, ${CACHE.wrong.length} with cache.`,
+    ex: { task: "How many clocks are saved? Compare wrong pixels.", input: "DIV=1; ICL=0 and ICL=32", form: "clocks saved + wrong pixels",
+      figure: () => {
+        let body = text(50, 170, "DIV=1: per-thread PCs · ICL: instruction-cache lines", 29) +
+          text(50, 215, "DIV=1, ICL=0", 36, "#9fb3b9") + text(830, 215, "DIV=1, ICL=32", 36, "#4d7dff") +
+          text(50, 270, `${fmt(DIV.clocks)} clocks`, 48) + text(830, 270, `${fmt(CACHE.clocks)} clocks`, 48) +
+          text(50, 315, `${DIV.wrong.length} / 255 wrong pixels`, 30) + text(830, 315, `${CACHE.wrong.length} / 255 wrong pixels`, 30) +
+          text(50, 355, "block 10 · starts at instruction 4 · blue: instruction FETCH · gray: other", 27);
+        for (const [run, x] of [[DIV, 50], [CACHE, 830]]) {
+          const rows = run.w.filter((ws) => ws[0][5] === 10);
+          const start = rows.findIndex((ws) => ws[0][1] === 4 && ws[0][0] === 1);
+          const slice = rows.slice(Math.max(0, start), Math.max(0, start) + 48);
+          body += slice.map((ws, i) => `<rect x="${x + i * 13}" y="375" width="11" height="38" fill="${ws[0][0] === 1 ? "#4d7dff" : "#53656c"}"/>`).join("");
+          body += text(x, 450, "1", 25) + text(x + 299, 450, "24", 25) + text(x + 600, 450, "48", 25) + text(x + 410, 468, "clock", 25);
+        }
+        return body;
+      } } },
+  { h: "Account for the prediction gap", s: `The cache run takes ${fmt(CACHE.clocks - 14784)} more clocks than the model predicts. The breakdown separates fetching from the other stages.`, answer: `${misses} × (${miss} − ${hit}) = ${fmt(misses * (miss - hit))} clocks saved if the cold misses were hits.`,
+    ex: { task: "If the cache starts full, how many clocks would hits save?", input: `${misses} misses: ${miss} clocks each; hits: ${hit} clocks each`, form: "a clock count",
+      figure: () => text(50, 165, `gap: ${fmt(CACHE.clocks)} − 14,784 = ${fmt(CACHE.clocks - 14784)} clocks`, 36) +
+        text(50, 225, `FETCH: ${fmt(fetchClocks)} measured − (${fmt(afterFetch.length)} fetches × ${hit} hit clocks) = ${fmt(fetchClocks - afterFetch.length * hit)}`, 31, "#9fb3b9") +
+        text(50, 285, `cold misses: ${misses} × (${uncached} uncached − ${hit} hit) = ${cold} clocks`, 31, "#4d7dff") +
+        text(50, 345, `miss overhead: ${misses} × (${miss} miss − ${uncached} uncached) = ${overhead} clocks`, 31, "#9fb3b9") +
+        text(50, 405, `other stages: ${fmt(CACHE.clocks - fetchClocks)} measured − ${fmt(14784 - afterFetch.length * hit)} model = ${other} clocks`, 31) +
+        text(50, 460, `gap: ${fmt(CACHE.clocks - 14784)} = ${cold} + ${overhead} + ${other} clocks`, 33) } },
 ];
-for (let fact = 0; fact < G4.length; fact++) STEPS.push({ ch: "Instruction cache", cam: dieView,
-  set: { open: 0, die: 0, dim: 0, r5: 0, t0: 0, rest: 0, parts: {}, run: 0, cmp: 0, tiny: 0, next: 0 },
-  ...G4[fact], g4fact: fact });
+// An exercise step shows no layout; each module numbers its exercises from 1
+const BLANK = { open: 0, die: 0, dim: 0, r5: 0, t0: 0, rest: 0, parts: {}, run: 0, cmp: 0, tiny: 0, next: 0 };
+const addExercises = (ch, list) => list.forEach((e, i) => STEPS.push({ ch, cam: dieView, set: BLANK, ...e, ex: { n: i + 1, ...e.ex } }));
+addExercises("Instruction cache", G4);
+
+// M0 measures tiny-gpu's design (TINY: each clock's [stage, pc, active threads, fetch-ahead, its pc, block]) against
+// the one-line model. Background: an instruction's steps, MIT 6.004 L13; one instruction stream for a block of
+// threads, Fatahalian and Houston, CACM 51(10), 2008, pp. 50-57.
+const S_IDLE = 0, S_FETCH = 1, S_DECODE = 2, S_WAIT = 4, S_DONE = 7;   // core_state_t in rtl/gpu_pkg.sv
+const AFTER_FETCH = ["DECODE", "REQUEST", "WAIT", "EXECUTE", "UPDATE"];   // one clock each, unless WAIT waits on memory
+const PROG = RUN.src.length, STR_AT = RUN.src.findIndex((l) => l.startsWith("STR"));
+const ones = (n) => n.toString(2).replace(/0/g, "").length;
+const inState = Array(8).fill(0), issuesOf = new Map(), lanesOf = new Map(), tinyFetch = [];
+let storeWait = 0;
+TINY.w.forEach(([st, pc, act, , , b], i) => {
+  inState[st]++;
+  lanesOf.set(b, act);
+  if (st === S_DECODE) issuesOf.set(b, (issuesOf.get(b) ?? 0) + 1);
+  if (st === S_WAIT && pc === STR_AT) storeWait++;
+  if (st === S_FETCH) { if (i && TINY.w[i - 1][0] === S_FETCH && TINY.w[i - 1][1] === pc) tinyFetch[tinyFetch.length - 1]++; else tinyFetch.push(1); }
+});
+const blocks = issuesOf.size, lastThreads = ones(lanesOf.get(blocks - 1));
+const issueCounts = [...issuesOf.values()], N0 = issueCounts.reduce((a, b) => a + b, 0);
+const fullBlocks = issueCounts.filter((n) => n === PROG).length, shortRun = Math.min(...issueCounts);
+const skipBlocks = blocks - fullBlocks, skipped = PROG - shortRun;
+const fetch0 = Math.max(...tinyFetch), C0 = fetch0 + AFTER_FETCH.length, perStore = storeWait / blocks;
+const line0 = N0 * C0 + storeWait;                             // W = 1: one warp
+const doneEach = inState[S_DONE] / blocks, handoff = inState[S_DONE] + inState[S_IDLE];
+const twice = N0 + storeWait - inState[S_WAIT];              // the store's one WAIT clock, in C and again in M
+const gap0 = TINY.clocks - line0, noDone = TINY.clocks - inState[S_DONE];
+const SCOL = { [S_IDLE]: PCOL.control, [S_FETCH]: "#4d7dff", [S_WAIT]: PCOL.mem, [S_DONE]: PCOL.control };
+const SLET = { 2: "D", 3: "R", 4: "W", 5: "E", 6: "U" };
+const strip = (rows, x, y, w, h) => rows.map(([st], i) => {
+  const cw = w / rows.length, cx = x + i * cw;
+  return `<rect x="${cx.toFixed(1)}" y="${y}" width="${(cw - 2).toFixed(1)}" height="${h}" fill="${SCOL[st] ?? "#53656c"}"/>` +
+    (SLET[st] && cw > 20 ? text((cx + cw / 2 - 1).toFixed(1), y + h / 2 + 7, SLET[st], 19, "#05090e", ' text-anchor="middle" font-weight="700"') : "");
+}).join("");
+const swatch = (x, y, color, label, size = 21) => `<rect x="${x}" y="${y - size + 5}" width="${size - 4}" height="${size - 4}" rx="3" fill="${color}"/>` + text(x + size + 4, y, label, size, "#c9d6da");
+const stageKey = (y) => swatch(50, y, "#4d7dff", "FETCH") + swatch(190, y, "#53656c", "D R E U: one clock each") + swatch(540, y, PCOL.mem, "W: WAIT, 1 clock or until memory answers") +
+  swatch(1100, y, PCOL.control, "DONE, IDLE: between blocks");
+const block10 = TINY.w.filter((r) => r[5] === 10), first10 = block10.findIndex((r) => r[0] === S_FETCH);
+const box = (x, y, w, h, stroke, lines, size = 22) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#0b141b" stroke="${stroke}" stroke-width="2.5"/>` +
+  lines.map((l, i) => text(x + w / 2, (y + h / 2 + (i - (lines.length - 1) / 2) * size * 1.2 + size * 0.36).toFixed(1), l, size, "#f2f7f8", ' text-anchor="middle"')).join("");
+const mark = (x, y, n) => `<circle cx="${x}" cy="${y}" r="15" fill="#f2f7f8"/>` + text(x, y + 7, n, 20, "#05090e", ' text-anchor="middle" font-weight="700"');
+const arrow = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#c9d6da" stroke-width="2.5" marker-end="url(#m0arrow)"/>`;
+const M0 = [
+  { h: "How many clocks should the ball take?", s: "Follow the numbered arrows: the dispatcher hands one core blocks of four threads, and the core runs each block one instruction at a time.",
+    answer: `${blocks} blocks: 255 = ${blocks - 1} × 4 + ${lastThreads}, so the last block runs ${lastThreads} threads. The trace on rtl/ shows blocks 0 to ${blocks - 1}.`,
+    ex: { task: "How many blocks does the dispatcher hand the core?", input: "255 threads; 4 threads per block; one core", form: "blocks + threads in the last block",
+      figure: () => {
+        const gray = "#61757b";
+        let b = `<defs><marker id="m0arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c9d6da"/></marker></defs>`;
+        b += `<rect x="195" y="140" width="725" height="325" rx="10" fill="none" stroke="#3a4a50" stroke-width="2" stroke-dasharray="8 6"/>` + text(908, 166, "GPU chip", 19, "#9fb3b9", ' text-anchor="end"');
+        b += box(40, 190, 120, 165, gray, ["host"], 24);
+        b += box(215, 180, 155, 70, PCOL.mem, ["DCR", "255 threads"], 20) + box(215, 295, 155, 70, PCOL.mem, ["dispatcher", "blocks of 4"], 20);
+        b += `<rect x="420" y="152" width="300" height="300" rx="8" fill="none" stroke="#8a9da3" stroke-width="2"/>` + text(432, 178, "core", 20, "#9fb3b9");
+        b += box(452, 188, 258, 36, PCOL.control, ["scheduler"], 20) + box(452, 232, 258, 36, PCOL.fetch, ["fetcher · decoder"], 20);
+        for (let t = 0; t < 4; t++) {
+          const x = 462 + t * 64;
+          b += text(x + 29, 294, `t${t}`, 17, "#9fb3b9", ' text-anchor="middle"');
+          [["PC", PCOL.thread], ["regs", PCOL.regfile], ["ALU", PCOL.alu], ["LSU", PCOL.thread]].forEach(([l, c], r) => { b += box(x, 302 + r * 35, 58, 30, c, [l], 17); });
+        }
+        b += box(770, 218, 130, 64, PCOL.mem, ["program", "controller"], 18) + box(770, 390, 130, 64, PCOL.mem, ["data", "controller"], 18);
+        b += box(940, 205, 120, 90, gray, ["program", "memory"], 21) + box(940, 377, 120, 90, gray, ["data", "memory"], 21);
+        b += arrow(160, 215, 213, 215) + arrow(160, 330, 213, 330) + mark(187, 272, 1);
+        b += arrow(370, 318, 418, 318) + arrow(420, 345, 372, 345) + mark(395, 293, 2) + mark(395, 372, 6);
+        b += arrow(710, 250, 768, 250) + arrow(900, 250, 938, 250) + mark(742, 226, 3);
+        b += mark(441, 387, 4);
+        b += arrow(712, 422, 768, 422) + arrow(900, 422, 938, 422) + mark(742, 398, 5);
+        b += text(1100, 172, "One launch, in order", 22, "#9fb3b9");
+        ["host writes 255, raises start", "dispatcher sends a block", "fetch the next instruction", "threads t0-t3 run it together", "STR stores the pixel", "RET: block done, send next"]
+          .forEach((l, i) => { b += mark(1115, 207 + i * 40, i + 1) + text(1140, 214 + i * 40, l, 22); });
+        b += text(1100, 450, "colors: each part's color in the layout", 19, "#9fb3b9") + text(1100, 474, "gray: off chip", 19, "#9fb3b9");
+        return b;
+      } } },
+  { h: "Predict with one line", s: "Four numbers describe the whole run. Each of beyond-tinygpu's switches changes one of them; here every switch is off, as in tiny-gpu's design.",
+    answer: `${skipBlocks}: ${blocks} × ${PROG} − ${fmt(N0)} = ${fmt(blocks * PROG - N0)} skipped issues, ${skipped} per block. A block branches as its thread 0 does.`,
+    ex: { task: `How many blocks skip the ${skipped} lines for pixels inside the ball?`, input: `${blocks} blocks; ${PROG} instructions, or ${shortRun} in a block that skips; N = ${fmt(N0)}`, form: "a block count",
+      figure: () => {
+        const row = (y, term, what, value, by, fill = "#f2f7f8") => text(50, y, term, 30, "#f2f7f8", ' font-weight="700"') + text(110, y, what, 25, fill) + text(800, y, value, 25) + text(1060, y, by, 25, "#c9d6da");
+        return text(50, 178, "clocks ≈ (N × C + M) ÷ W", 46) +
+          text(110, 222, "what it counts", 20, "#9fb3b9") + text(800, 222, "tiny-gpu's design", 20, "#9fb3b9") + text(1060, 222, "changed by", 20, "#9fb3b9") +
+          row(262, "N", `instruction issues, all ${blocks} blocks`, fmt(N0), `DIV=1: ${fmt(beforeFetch.length)}`) +
+          row(302, "C", `clocks per issue: FETCH + ${AFTER_FETCH.length} stages`, `${fetch0} + ${AFTER_FETCH.length} = ${C0}`, `ICL=32: ${hit + AFTER_FETCH.length}; ICL=32 + PIPE=1: ${AFTER_FETCH.length}`) +
+          row(342, "M", "clocks the stores wait on memory", `${blocks} × ${perStore} = ${fmt(storeWait)}`, "none of the four switches") +
+          row(382, "W", "warps taking turns on the ALUs", "1", "WARPS=2: 2") +
+          text(50, 436, `(${fmt(N0)} × ${C0} + ${fmt(storeWait)}) ÷ 1 = ${fmt(line0)} clocks`, 40, "#4d7dff") +
+          text(50, 472, "blue: the line's prediction · changed by: the switches that change a term, and its value with them", 20, "#9fb3b9");
+      } } },
+  { h: "Measure it on rtl/", s: `The trace bench simulates one core of rtl/ with memory answering in 10 clocks, and records every clock's stage. tiny-gpu's design takes ${fmt(TINY.clocks)}.`,
+    answer: `${fetch0} FETCH clocks, then 1 each in ${AFTER_FETCH.join(", ")}: C = ${C0}. All ${fmt(tinyFetch.length)} fetches take ${fetch0}.`,
+    ex: { task: "How many clocks does one instruction take, and how many are FETCH?", input: "block 10's first two instructions, one cell per clock", form: "clocks per instruction + FETCH clocks",
+      figure: () => {
+        const cells = block10.slice(first10, first10 + 2 * C0);
+        const bar = [["FETCH", inState[S_FETCH], "#4d7dff"], ["D R E U", inState[2] + inState[3] + inState[5] + inState[6], "#53656c"],
+          ["WAIT", inState[S_WAIT], PCOL.mem], ["DONE, IDLE", handoff, PCOL.control]];
+        let b = text(50, 182, `${fmt(TINY.clocks)} clocks`, 48) + text(500, 168, "measured on rtl/ · tiny-gpu's design", 23, "#9fb3b9") +
+          text(500, 198, `${TINY.wrong.length} / 255 wrong pixels`, 23, "#9fb3b9");
+        b += text(50, 238, `block 10 · its first ${cells.length / C0} instructions · one cell per clock`, 21, "#9fb3b9");
+        b += strip(cells, 50, 250, 1500, 40);
+        b += text(50, 316, "1", 20) + text(50 + 1500 * C0 / cells.length, 316, String(C0 + 1), 20) + text(1550, 316, String(cells.length), 20, "#f2f7f8", ' text-anchor="end"');
+        b += text(50, 360, `all ${fmt(TINY.clocks)} clocks, by stage`, 21, "#9fb3b9");
+        let x = 50;
+        bar.forEach(([label, n, c], i) => {
+          const w = 1500 * n / TINY.clocks;
+          b += `<rect x="${x.toFixed(1)}" y="370" width="${Math.max(2, w - 2).toFixed(1)}" height="34" fill="${c}"/>`;
+          b += i === bar.length - 1 ? text(1550, 432, `${label} ${fmt(n)}`, 21, "#f2f7f8", ' text-anchor="end"') : i === bar.length - 2 ? "" : text(x.toFixed(1), 432, `${label} ${fmt(n)}`, 21);
+          if (i === bar.length - 2) b += text(x.toFixed(1), 360, `${label} ${fmt(n)}`, 21);
+          x += w;
+        });
+        return b + stageKey(472);
+      } } },
+  { h: `Account for the ${gap0} clocks`, s: `The run takes ${gap0} more clocks than the line. The line leaves out the hand-off between blocks, and counts each store's wait one clock too many.`,
+    answer: `${fmt(noDone)}: ${fmt(TINY.clocks)} − ${blocks} × ${doneEach} DONE, ${Math.abs(noDone - line0)} ${noDone < line0 ? "under" : "over"} the line: ${handoff - inState[S_DONE]} hand-off clocks against ${twice} counted twice.`,
+    ex: { task: "With no DONE clocks between blocks, how many clocks would the run take?", input: `${fmt(TINY.clocks)} measured; ${fmt(line0)} predicted by the line`, form: "a clock count + over / under the line",
+      figure: () => {
+        const str = block10.findIndex((r) => r[0] === S_FETCH && r[1] === STR_AT);
+        const cells = [...block10.slice(str), ...TINY.w.filter((r) => r[5] === 11).slice(0, 4)];
+        const cw = 1500 / cells.length, at = (i) => (50 + i * cw).toFixed(1), mid = (i, j) => (50 + (i + j) / 2 * cw).toFixed(1);
+        const retAt = cells.findIndex((r) => r[1] === STR_AT + 1), doneAt = cells.findIndex((r) => r[0] === S_DONE);
+        const waitAt = cells.findIndex((r) => r[0] === S_WAIT), waitEnd = cells.findIndex((r, i) => i > waitAt && r[0] !== S_WAIT);
+        const nextAt = cells.findIndex((r) => r[5] === 11 && r[0] === S_FETCH);
+        let b = text(50, 165, `gap: ${fmt(TINY.clocks)} measured − ${fmt(line0)} line = ${gap0} clocks`, 34);
+        b += text(50, 205, "block 10's STR and RET, then block 11 · one cell per clock", 21, "#9fb3b9");
+        b += text(at(0), 237, "STR", 21) + text(at(retAt), 237, "RET", 21) + text(1550, 237, "block 11", 21, "#f2f7f8", ' text-anchor="end"');
+        b += strip(cells, 50, 247, 1500, 40);
+        b += text(mid(waitAt, waitEnd), 313, `WAIT ${waitEnd - waitAt}`, 20, "#f2f7f8", ' text-anchor="middle"') +
+          text(mid(doneAt, doneAt + 3), 313, `${doneEach} DONE + 1 IDLE`, 20, "#f2f7f8", ' text-anchor="middle"');
+        b += text(50, 354, `hand-off: ${blocks} blocks × (${doneEach} DONE + 1 IDLE) + 1 IDLE at launch = ${handoff} clocks`, 27, PCOL.control) +
+          text(50, 394, `store WAIT: the line counts 1 in C + ${perStore} in M; rtl/ waits ${perStore} → ${blocks} × 1 = ${twice} too many`, 27, PCOL.mem) +
+          text(50, 434, `gap: ${gap0} = ${handoff} − ${twice} clocks`, 30);
+        return b + stageKey(474);
+      } } },
+];
+addExercises("The whole system", M0);
 STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the step's identity
 // The modules. A step belongs to exactly one, by its number above; titles and intros are drafts.
 const MODULES = [
-  { id: "m0", title: "", intro: "", steps: [1, 30, 39] },
+  { id: "m0", title: "The whole system", intro: "Follow one launch through the GPU, predict its clocks with one line, and check the line on rtl/.", steps: [1, 45, 46, 47, 48, 30, 39] },
   { id: "g2", title: "", intro: "", steps: [31, 32, 33, 34, 35] },
   { id: "g4", title: "Instruction cache", intro: "Predict and measure the cost of fetching instructions.", steps: [41, 42, 43, 44, 25] },
   { id: "g5", title: "", intro: "", steps: [26] },
@@ -771,61 +942,23 @@ const move = (d) => {
   else if (p >= m.steps.length) { const k = MODULES.indexOf(m) + 1; if (k >= MODULES.length) return; m = MODULES[k]; p = 0; }
   open(m, p);
 };
-function drawG4(which) {
-  const el = $("g4facts");
-  el.classList.toggle("on", which !== undefined);
-  if (which === undefined) { el.replaceChildren(); return; }
-  const text = (x, y, value, size = 54, fill = "#f2f7f8") =>
-    `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" font-family="monospace">${value}</text>`;
-  const inputs = ["DIV=1; ICL=0 → ICL=32", "N=1,536; C=9; M=960; W=1", "DIV=1; ICL=0 and ICL=32", `${misses} misses: ${miss} clocks each; hits: ${hit} clocks each`];
-  const tasks = ["Predict faster or slower. Give one reason.", "If N increases by 100, how many clocks are added?", "How many clocks are saved? Compare wrong pixels.", "If the cache starts full, how many clocks would hits save?"];
-  const answers = ["faster / slower + reason", "a clock count", "clocks saved + wrong pixels", "a clock count"];
-  let body = text(50, 34, `${which + 1}. ${tasks[which]}`, 30) +
-    text(50, 76, `INPUT: ${inputs[which]}`, 27, "#9fb3b9") +
-    text(50, 115, `ANSWER WITH: ${answers[which]}`, 27, "#9fb3b9");
-  if (which === 0) {
-    body += text(80, 205, "DIV=1: per-thread program counters", 36) +
-      text(80, 270, "ICL=0: no instruction cache", 36) +
-      text(80, 335, "ICL=32: 32 instruction-cache lines", 36, "#4d7dff") +
-      text(80, 410, "ball: 255 pixels · one core · memory: 10 clocks", 32);
-  } else if (which === 1) {
-    body += text(80, 190, "clocks = (N × C + M) / W", 48) +
-      text(80, 255, "N: instruction issues across blocks   C: clocks / issue", 30) +
-      text(80, 300, "M: estimated data-memory wait clocks   W: warps", 30) +
-      text(80, 370, "(1,536 × 9 + 960) / 1 = 14,784 clocks", 42, "#4d7dff") +
-      text(80, 425, "N=1,536 issues · C=9 clocks (4 fetch + 5 other)", 28) +
-      text(80, 465, "M=960 estimated wait clocks · W=1 warp", 28);
-  } else if (which === 2) {
-    body += text(50, 170, "DIV=1: per-thread PCs · ICL: instruction-cache lines", 29) +
-      text(50, 215, "DIV=1, ICL=0", 36, "#9fb3b9") + text(830, 215, "DIV=1, ICL=32", 36, "#4d7dff") +
-      text(50, 270, `${fmt(DIV.clocks)} clocks`, 48) + text(830, 270, `${fmt(CACHE.clocks)} clocks`, 48) +
-      text(50, 315, `${DIV.wrong.length} / 255 wrong pixels`, 30) + text(830, 315, `${CACHE.wrong.length} / 255 wrong pixels`, 30) +
-      text(50, 355, "block 10 · starts at instruction 4 · blue: instruction FETCH · gray: other", 27);
-    for (const [run, x] of [[DIV, 50], [CACHE, 830]]) {
-      const rows = run.w.filter((ws) => ws[0][5] === 10);
-      const start = rows.findIndex((ws) => ws[0][1] === 4 && ws[0][0] === 1);
-      const slice = rows.slice(Math.max(0, start), Math.max(0, start) + 48);
-      body += slice.map((ws, i) => `<rect x="${x + i * 13}" y="375" width="11" height="38" fill="${ws[0][0] === 1 ? "#4d7dff" : "#53656c"}"/>`).join("");
-      body += text(x, 450, "1", 25) + text(x + 299, 450, "24", 25) + text(x + 600, 450, "48", 25) + text(x + 410, 468, "clock", 25);
-    }
-  } else {
-    body += text(50, 165, `gap: ${fmt(CACHE.clocks)} − 14,784 = ${fmt(CACHE.clocks - 14784)} clocks`, 36) +
-      text(50, 225, `FETCH: ${fmt(fetchClocks)} measured − (${fmt(afterFetch.length)} fetches × ${hit} hit clocks) = ${fmt(fetchClocks - afterFetch.length * hit)}`, 31, "#9fb3b9") +
-      text(50, 285, `cold misses: ${misses} × (${uncached} uncached − ${hit} hit) = ${cold} clocks`, 31, "#4d7dff") +
-      text(50, 345, `miss overhead: ${misses} × (${miss} miss − ${uncached} uncached) = ${overhead} clocks`, 31, "#9fb3b9") +
-      text(50, 405, `other stages: ${fmt(CACHE.clocks - fetchClocks)} measured − ${fmt(14784 - afterFetch.length * hit)} model = ${other} clocks`, 31) +
-      text(50, 460, `gap: ${fmt(CACHE.clocks - 14784)} = ${cold} + ${overhead} + ${other} clocks`, 33);
-  }
-  el.innerHTML = `<svg viewBox="0 0 1600 480" role="img" aria-label="Exercise ${which + 1}. ${tasks[which]} Input: ${inputs[which]}. Answer with: ${answers[which]}.">${body}</svg>`;
+function drawExercise(ex) {
+  const el = $("exfig");
+  el.classList.toggle("on", ex !== undefined);
+  if (ex === undefined) { el.replaceChildren(); return; }
+  const body = text(50, 34, `${ex.n}. ${ex.task}`, 30) +
+    text(50, 76, `INPUT: ${ex.input}`, 27, "#9fb3b9") +
+    text(50, 115, `ANSWER WITH: ${ex.form}`, 27, "#9fb3b9") + ex.figure();
+  el.innerHTML = `<svg viewBox="0 0 1600 480" role="img" aria-label="Exercise ${ex.n}. ${ex.task} Input: ${ex.input}. Answer with: ${ex.form}.">${body}</svg>`;
 }
 function words() {
   const s = STEPS[stepIdx];
   const CH = [...new Set(mod.steps.map((n) => STEPS[n - 1].ch))];
   $("chapter").innerHTML = `<small>${mod.id.toUpperCase()} · ${CH.indexOf(s.ch) + 1} of ${CH.length}</small>${s.ch}`;
   $("cap").querySelector(".h").textContent = s.h; $("cap").querySelector(".s").textContent = s.s;
-  drawG4(s.g4fact);
-  const answer = $("g4answer"), reveal = answer.querySelector("span");
-  answer.classList.toggle("on", s.g4fact !== undefined);
+  drawExercise(s.ex);
+  const answer = $("exans"), reveal = answer.querySelector("span");
+  answer.classList.toggle("on", s.ex !== undefined);
   reveal.hidden = true; reveal.textContent = s.answer ?? "";
   answer.querySelector("button").textContent = "Show answer";
   answer.querySelector("button").setAttribute("aria-expanded", "false");
@@ -858,7 +991,7 @@ function go(i, instant = false) {
   const now = performance.now() / 1000;
   from = current(now);
   stepIdx = i; fromT = now; dur = instant ? 0.001 : (STEPS[i].dur ?? 0.7) * 0.75;
-  if (STEPS[i].g4fact !== undefined) setAuto(false);
+  if (STEPS[i].ex !== undefined) setAuto(false);
   if (STEPS[i].race && !instant) { raceClock = 0; racing = i > 0 || auto; $("rp").textContent = "Pause"; }
   else racing = false;
   if (STEPS[i].playStep) { playClock = 1; playing = auto; $("pp").textContent = playing ? "Pause" : "Play"; }
@@ -900,15 +1033,15 @@ function tick(dt, settled) {
   }
   fills.forEach((el, i) => { el.style.width = i < pos || lastInMod() ? "100%" : i > pos ? "0" : `${Math.min(1, held / HOLD[stepIdx]) * 100}%`; });
 }
-$("g4answer").querySelector("button").onclick = () => {
-  const reveal = $("g4answer").querySelector("span");
+$("exans").querySelector("button").onclick = () => {
+  const reveal = $("exans").querySelector("span");
   reveal.hidden = !reveal.hidden;
-  $("g4answer").querySelector("button").textContent = reveal.hidden ? "Show answer" : "Hide answer";
-  $("g4answer").querySelector("button").setAttribute("aria-expanded", String(!reveal.hidden));
+  $("exans").querySelector("button").textContent = reveal.hidden ? "Show answer" : "Hide answer";
+  $("exans").querySelector("button").setAttribute("aria-expanded", String(!reveal.hidden));
   setAuto(false);
 };
 $("pause").onclick = togglePlayer;
-const CONTROL = "button, input, a, #menu, #g4answer";
+const CONTROL = "button, input, a, #menu, #exans";
 const side = (e) => e.target.closest?.(CONTROL) ? "" : e.clientX < innerWidth / 2 ? "left" : "right";
 const showSide = (v) => { document.documentElement.classList.toggle("left", v === "left" && !first()); document.documentElement.classList.toggle("right", v === "right" && !last()); };
 addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") showSide(side(e)); });
@@ -959,7 +1092,7 @@ if (asked) open(asked, Math.max(0, Math.min(asked.steps.length - 1, askedStep - 
 else if (Q.has("step")) openStep(askedStep - 1, true);
 else open(MODULES[0], 0, true);
 // Plays on its own, except from a link to one step or for someone who asked for less motion
-setAuto(!Q.has("step") && !reduced && STEPS[stepIdx].g4fact === undefined);
+setAuto(!Q.has("step") && !reduced && STEPS[stepIdx].ex === undefined);
 if (auto && STEPS[stepIdx].race) racing = true; else raceClock = TINY.clocks;   // opened paused: show how the race ended
 function frame() {
   const now = performance.now() / 1000, dt = Math.min(0.1, now - lastT);   // a hidden tab doesn't skip ahead
