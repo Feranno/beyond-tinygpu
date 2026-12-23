@@ -857,7 +857,7 @@ STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the
 const MODULES = [
   { id: "m0", title: "The whole system", intro: "Follow one launch through the GPU, predict its clocks with one line, and check the line on rtl/.", steps: [1, 45, 46, 47, 48, 30, 39] },
   { id: "g1", title: "Execution model: SIMT", intro: "Many threads, one instruction stream: what a thread computes, what a block shares, and how blocks reach cores.", steps: [49, 50, 51, 52] },
-  { id: "g2", title: "Where the clocks go", intro: `Follow one instruction through its stages on the two-warps build, then measure tiny-gpu's design: why a fetch takes ${fetch0} clocks and where its ${fmt(TINY.clocks)} clocks are spent.`, steps: [31, 32, 33, 34, 35, 53, 54, 55, 56] },
+  { id: "g2", title: "Where the clocks go", intro: `One instruction on the two-warps build, then tiny-gpu's design: why a fetch takes ${fetch0} clocks and where ${fmt(TINY.clocks)} go.`, steps: [31, 32, 33, 34, 35, 53, 54, 55, 56] },
   { id: "g4", title: "Instruction cache", intro: "Predict and measure the cost of fetching instructions.", steps: [41, 42, 43, 44, 25] },
   { id: "g5", title: "", intro: "", steps: [26] },
   { id: "g6", title: "", intro: "", steps: [24, 36, 37, 38] },
