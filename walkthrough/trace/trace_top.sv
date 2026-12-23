@@ -1,8 +1,8 @@
 // One core of rtl/gpu.sv, as on the Tiny Tapeout chip, on memory that answers every request in
-// 10 clocks (fixed_memory.sv). The switches pick the design: all off is tiny-gpu's design (the
+// LAT clocks, 10 unless overridden (fixed_memory.sv). The switches pick the design: all off is tiny-gpu's design (the
 // tinygpu build); WARPS=2 ICL=32 DIV=1 PIPE=1 is beyond-tinygpu's two-warps build.
 // `cycles` counts from the clock `start` is seen to the clock `done` rises.
-module trace_top #(parameter int WARPS = 1, ICL = 0, DIV = 0, PIPE = 0) (
+module trace_top #(parameter int WARPS = 1, ICL = 0, DIV = 0, PIPE = 0, LAT = 10) (
   input  logic        clk,
   input  logic        reset,
   input  logic        start,
@@ -21,7 +21,7 @@ module trace_top #(parameter int WARPS = 1, ICL = 0, DIV = 0, PIPE = 0) (
     .data_mem_read_valid (rv), .data_mem_read_address (ra), .data_mem_read_ready (rr), .data_mem_read_data (rd),
     .data_mem_write_valid (wv), .data_mem_write_address (wa), .data_mem_write_data (wd), .data_mem_write_ready (wr));
 
-  fixed_memory #(.LAT(10)) mem (.clk, .reset,
+  fixed_memory #(.LAT(LAT)) mem (.clk, .reset,
     .prog_read_valid (pv), .prog_read_address (pa), .prog_read_ready (pr), .prog_read_data (pd),
     .data_read_valid (rv), .data_read_address (ra), .data_read_ready (rr), .data_read_data (rd),
     .data_write_valid (wv), .data_write_address (wa), .data_write_data (wd), .data_write_ready (wr));

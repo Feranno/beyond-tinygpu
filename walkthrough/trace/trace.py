@@ -19,7 +19,8 @@ import isa  # noqa: E402
 DESIGN = os.environ.get("DESIGN", "tiny")
 TINY = DESIGN == "tiny"
 WARPS = 2 if DESIGN == "two-warps" else 1
-OUT = Path(os.environ.get("OUT", HERE / f"ball_{DESIGN.replace('-', '_')}.json"))
+LAT = int(os.environ.get("LAT", "10"))   # clocks the memory takes to answer; the committed runs use 10
+OUT = Path(os.environ.get("OUT", HERE / f"ball_{DESIGN.replace('-', '_')}{'' if LAT == 10 else f'_lat{LAT}'}.json"))
 MATH = {2, 3, 4, 5, 6}                     # CMP ADD SUB MUL DIV: clocks when the ALUs compute
 
 
@@ -84,11 +85,11 @@ async def ball(dut):
                                "out": out, "want": want, "trace": rows, "prog": prog}))
     wrong = sum(o != w for o, w in zip(out[:255], want[:255]))
     dut._log.info(f"ball on {DESIGN}: {clocks:,} clocks, {wrong} wrong pixels")
-    # These counts apply to the reference builds with 32 cache lines.
+    # These counts apply to the reference builds with 32 cache lines and memory at 10 clocks.
     expected = {"tiny": (30849, 46), "divergence": (31809, 0), "cache": (15238, 0),
                 "pipeline": (9416, 0), "two-warps": (4907, 0)}
     default_two = "-Ptrace_top.WARPS=2 -Ptrace_top.ICL=32 -Ptrace_top.DIV=1 -Ptrace_top.PIPE=1"
-    if os.environ.get("ICL", "32") == "32" and (DESIGN != "two-warps" or os.environ.get("TWO_WARPS", default_two) == default_two):
+    if LAT == 10 and os.environ.get("ICL", "32") == "32" and (DESIGN != "two-warps" or os.environ.get("TWO_WARPS", default_two) == default_two):
         assert (clocks, wrong) == expected[DESIGN]
         # prep_run.py marks a fetch as a cache miss from these reads, so check them against what each
         # build must do. Without a cache every FETCH reads program memory once; with 32 lines the

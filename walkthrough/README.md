@@ -35,6 +35,7 @@ The five images are 20 MB, so they aren't in git: `make fetch` downloads them, a
 ```sh
 make -C walkthrough run
 ```
+<!-- Prompt: say that LAT=<clocks> on `make -C walkthrough/trace` reruns a build with slower or faster memory and writes ball_<design>_lat<clocks>.json, which module G2 quotes for 4 and 20. -->
 
 ### The layouts
 
