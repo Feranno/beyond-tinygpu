@@ -562,7 +562,7 @@ addExercises("Instruction cache", G4);
 
 // M0 measures tiny-gpu's design (TINY: each clock's [stage, pc, active threads, fetch-ahead, its pc, block]) against
 // the one-line model. Background: an instruction's steps, MIT 6.004 L13; one instruction stream for a block of
-// threads, Fatahalian and Houston, CACM 51(10), 2008, pp. 4-5.
+// threads, Fatahalian and Houston, CACM 51(10), 2008, pp. 50-57.
 const S_IDLE = 0, S_FETCH = 1, S_DECODE = 2, S_WAIT = 4, S_DONE = 7;   // core_state_t in rtl/gpu_pkg.sv
 const AFTER_FETCH = ["DECODE", "REQUEST", "WAIT", "EXECUTE", "UPDATE"];   // one clock each, unless WAIT waits on memory
 const PROG = RUN.src.length, STR_AT = RUN.src.findIndex((l) => l.startsWith("STR"));
@@ -584,7 +584,7 @@ const fetch0 = Math.max(...tinyFetch), C0 = fetch0 + AFTER_FETCH.length, perStor
 const line0 = N0 * C0 + storeWait;                             // W = 1: one warp
 const doneEach = inState[S_DONE] / blocks, handoff = inState[S_DONE] + inState[S_IDLE];
 const twice = N0 + storeWait - inState[S_WAIT];              // the store's one WAIT clock, in C and again in M
-const gap0 = TINY.clocks - line0;
+const gap0 = TINY.clocks - line0, noDone = TINY.clocks - inState[S_DONE];
 const SCOL = { [S_IDLE]: PCOL.control, [S_FETCH]: "#4d7dff", [S_WAIT]: PCOL.mem, [S_DONE]: PCOL.control };
 const SLET = { 2: "D", 3: "R", 4: "W", 5: "E", 6: "U" };
 const strip = (rows, x, y, w, h) => rows.map(([st], i) => {
@@ -631,21 +631,21 @@ const M0 = [
         return b;
       } } },
   { h: "Predict with one line", s: "Four numbers describe the whole run. Each of beyond-tinygpu's switches changes one of them; here every switch is off, as in tiny-gpu's design.",
-    answer: `${skipBlocks} blocks: ${blocks} × ${PROG} − ${fmt(N0)} = ${fmt(blocks * PROG - N0)} skipped issues, ${skipped} per block. A block follows its thread 0 at BRzp, and in those ${skipBlocks} thread 0 is outside the ball.`,
+    answer: `${skipBlocks}: ${blocks} × ${PROG} − ${fmt(N0)} = ${fmt(blocks * PROG - N0)} skipped issues, ${skipped} per block. A block branches as its thread 0 does.`,
     ex: { task: `How many blocks skip the ${skipped} lines for pixels inside the ball?`, input: `${blocks} blocks; ${PROG} instructions, or ${shortRun} in a block that skips; N = ${fmt(N0)}`, form: "a block count",
       figure: () => {
-        const row = (y, term, what, value, by, fill = "#f2f7f8") => text(50, y, term, 30, "#f2f7f8", ' font-weight="700"') + text(110, y, what, 25, fill) + text(860, y, value, 25) + text(1150, y, by, 25, "#c9d6da");
+        const row = (y, term, what, value, by, fill = "#f2f7f8") => text(50, y, term, 30, "#f2f7f8", ' font-weight="700"') + text(110, y, what, 25, fill) + text(800, y, value, 25) + text(1060, y, by, 25, "#c9d6da");
         return text(50, 178, "clocks ≈ (N × C + M) ÷ W", 46) +
-          text(110, 222, "what it counts", 20, "#9fb3b9") + text(860, 222, "tiny-gpu's design", 20, "#9fb3b9") + text(1150, 222, "changed by", 20, "#9fb3b9") +
+          text(110, 222, "what it counts", 20, "#9fb3b9") + text(800, 222, "tiny-gpu's design", 20, "#9fb3b9") + text(1060, 222, "changed by", 20, "#9fb3b9") +
           row(262, "N", `instruction issues, all ${blocks} blocks`, fmt(N0), `DIV=1: ${fmt(beforeFetch.length)}`) +
-          row(302, "C", `clocks per issue: FETCH + ${AFTER_FETCH.length} stages`, `${fetch0} + ${AFTER_FETCH.length} = ${C0}`, `ICL=32: ${hit + AFTER_FETCH.length}; PIPE=1: ${AFTER_FETCH.length}`) +
+          row(302, "C", `clocks per issue: FETCH + ${AFTER_FETCH.length} stages`, `${fetch0} + ${AFTER_FETCH.length} = ${C0}`, `ICL=32: ${hit + AFTER_FETCH.length}; ICL=32 + PIPE=1: ${AFTER_FETCH.length}`) +
           row(342, "M", "clocks the stores wait on memory", `${blocks} × ${perStore} = ${fmt(storeWait)}`, "none of the four switches") +
           row(382, "W", "warps taking turns on the ALUs", "1", "WARPS=2: 2") +
           text(50, 436, `(${fmt(N0)} × ${C0} + ${fmt(storeWait)}) ÷ 1 = ${fmt(line0)} clocks`, 40, "#4d7dff") +
-          text(50, 472, "blue: the line's prediction · changed by: the switch and its new value in beyond-tinygpu", 20, "#9fb3b9");
+          text(50, 472, "blue: the line's prediction · changed by: the switches that change a term, and its value with them", 20, "#9fb3b9");
       } } },
   { h: "Measure it on rtl/", s: `The trace bench simulates one core of rtl/ with memory answering in 10 clocks, and records every clock's stage. tiny-gpu's design takes ${fmt(TINY.clocks)}.`,
-    answer: `${fetch0} clocks in FETCH, then 1 each in ${AFTER_FETCH.join(", ")}: ${C0}, the line's C. All ${fmt(tinyFetch.length)} fetches in the run take ${fetch0}.`,
+    answer: `${fetch0} FETCH clocks, then 1 each in ${AFTER_FETCH.join(", ")}: C = ${C0}. All ${fmt(tinyFetch.length)} fetches take ${fetch0}.`,
     ex: { task: "How many clocks does one instruction take, and how many are FETCH?", input: "block 10's first two instructions, one cell per clock", form: "clocks per instruction + FETCH clocks",
       figure: () => {
         const cells = block10.slice(first10, first10 + 2 * C0);
@@ -668,8 +668,8 @@ const M0 = [
         return b + stageKey(472);
       } } },
   { h: `Account for the ${gap0} clocks`, s: `The run takes ${gap0} more clocks than the line. The line leaves out the hand-off between blocks, and counts each store's wait one clock too many.`,
-    answer: `Over by ${twice}: ${fmt(TINY.clocks)} − ${handoff} = ${fmt(TINY.clocks - handoff)}, against ${fmt(line0)} predicted. The line counts each store's WAIT one clock too many.`,
-    ex: { task: "Without the hand-off, is the line over or under? By how much?", input: `${fmt(TINY.clocks)} measured; ${handoff} hand-off clocks; ${fmt(line0)} predicted`, form: "over / under + a clock count",
+    answer: `${fmt(noDone)}: ${fmt(TINY.clocks)} − ${blocks} × ${doneEach} DONE, ${Math.abs(noDone - line0)} ${noDone < line0 ? "under" : "over"} the line: ${handoff - inState[S_DONE]} hand-off clocks against ${twice} counted twice.`,
+    ex: { task: "With no DONE clocks between blocks, how many clocks would the run take?", input: `${fmt(TINY.clocks)} measured; ${fmt(line0)} predicted by the line`, form: "a clock count + over / under the line",
       figure: () => {
         const str = block10.findIndex((r) => r[0] === S_FETCH && r[1] === STR_AT);
         const cells = [...block10.slice(str), ...TINY.w.filter((r) => r[5] === 11).slice(0, 4)];
