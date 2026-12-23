@@ -4,6 +4,7 @@
 #   make DESIGN=divergence  per-thread PCs
 #   make DESIGN=cache       per-thread PCs and instruction cache
 #   make DESIGN=pipeline    per-thread PCs, cache and fetch-ahead
+#   make DESIGN=fetchahead  per-thread PCs and fetch-ahead, no cache
 #   make DESIGN=two-warps   two warps, cache, divergence and fetch-ahead
 #   make DESIGN=tiny LAT=4  memory that answers in 4 clocks instead of 10; writes ball_tiny_lat4.json
 SIM ?= icarus
@@ -13,7 +14,7 @@ RTL := ../../rtl
 TWO_WARPS ?= -Ptrace_top.WARPS=2 -Ptrace_top.ICL=$(ICL) -Ptrace_top.DIV=1 -Ptrace_top.PIPE=1
 ICL ?= 32
 LAT ?= 10
-DESIGNS := tiny divergence cache pipeline two-warps
+DESIGNS := tiny divergence cache pipeline fetchahead two-warps
 
 ifeq ($(DESIGN),both)
 all:
@@ -35,6 +36,9 @@ COMPILE_ARGS += -Ptrace_top.DIV=1 -Ptrace_top.ICL=$(ICL)
 endif
 ifeq ($(DESIGN),pipeline)
 COMPILE_ARGS += -Ptrace_top.DIV=1 -Ptrace_top.ICL=$(ICL) -Ptrace_top.PIPE=1
+endif
+ifeq ($(DESIGN),fetchahead)
+COMPILE_ARGS += -Ptrace_top.DIV=1 -Ptrace_top.PIPE=1
 endif
 ifeq ($(DESIGN),two-warps)
 COMPILE_ARGS += $(TWO_WARPS)

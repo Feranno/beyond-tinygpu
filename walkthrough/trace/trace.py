@@ -87,7 +87,7 @@ async def ball(dut):
     dut._log.info(f"ball on {DESIGN}: {clocks:,} clocks, {wrong} wrong pixels")
     # These counts apply to the reference builds with 32 cache lines and memory at 10 clocks.
     expected = {"tiny": (30849, 46), "divergence": (31809, 0), "cache": (15238, 0),
-                "pipeline": (9416, 0), "two-warps": (4907, 0)}
+                "pipeline": (9416, 0), "fetchahead": (25457, 0), "two-warps": (4907, 0)}
     default_two = "-Ptrace_top.WARPS=2 -Ptrace_top.ICL=32 -Ptrace_top.DIV=1 -Ptrace_top.PIPE=1"
     if LAT == 10 and os.environ.get("ICL", "32") == "32" and (DESIGN != "two-warps" or os.environ.get("TWO_WARPS", default_two) == default_two):
         assert (clocks, wrong) == expected[DESIGN]
@@ -95,6 +95,8 @@ async def ball(dut):
         # build must do. Without a cache every FETCH reads program memory once; with 32 lines the
         # ball's 25 instructions all fit, so each is read once. A read is credited only to a warp
         # waiting on an instruction: in FETCH, or with a fetch-ahead out.
+        if DESIGN == "fetchahead":
+            return                      # no cache: a fetch-ahead out at memory is read again, so reads exceed the program's lines
         fetches = sum(ws[w][0] == 1 and (k == 0 or rows[k - 1][1][w][0] != 1)
                       for k, (_, ws) in enumerate(rows) for w in range(WARPS))
         reads = sum(any(p) and (k == 0 or not any(prog[k - 1])) for k, p in enumerate(prog))
