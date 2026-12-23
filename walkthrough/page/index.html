@@ -60,14 +60,19 @@
   #legend .l { font: 400 22px/1.4 Inter; color: var(--muted); }
   #legend .row { font: 400 24px/1.55 Inter; }
   #legend b { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-left: 12px; vertical-align: -2px; }
-  /* an exercise step: its figure, and the answer the reader reveals */
-  #exfig { position: absolute; left: 160px; right: 160px; top: 210px; height: 480px; display: none; align-items: center; justify-content: center; pointer-events: none; }
-  #exfig.on { display: flex; }
-  #exfig svg { width: 100%; height: 100%; }
-  #exans { position: absolute; left: 156px; top: 720px; display: none; font: 400 24px/1.4 Inter; color: #d6e2e5; }
-  #exans.on { display: block; }
-  #exans button { font: inherit; color: var(--text); background: #19252c; border: 1px solid #61757b; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
-  #exans span { margin-left: 18px; }
+  /* an exercise step: its figure, and the answer the reader reveals.
+     Both sit inside #cap, stacked above the heading, so a longer heading, caption or answer pushes the figure up
+     instead of running into it. When the stack outgrows the space under the module title, the figure shrinks. */
+  #cap.ex { top: 150px; right: 96px; width: auto; display: flex; flex-direction: column; justify-content: flex-end; }
+  #cap .h, #cap .s { max-width: 1180px; }
+  #exfig { order: -2; flex: 0 1 480px; min-height: 0; margin: 0 64px 30px; display: none; pointer-events: none; text-shadow: none; }
+  #exfig.on { display: block; }
+  #exfig svg { display: block; width: 100%; height: 100%; }
+  #exans { order: -1; margin: 0 0 17px 60px; display: none; font: 400 24px/1.4 Inter; color: #d6e2e5; text-shadow: none; }
+  #exans.on { display: flex; align-items: baseline; gap: 18px; }
+  #exans button { flex: none; font: inherit; color: var(--text); background: #19252c; border: 1px solid #61757b; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
+  /* a hidden answer keeps its lines, so revealing it moves nothing, the button included */
+  #exans span[hidden] { display: inline; visibility: hidden; }
   /* step controls */
   #nav { left: 96px; right: 96px; bottom: 44px; display: flex; align-items: center; gap: 24px; opacity: 1; }
   #nav button { font: 500 22px/1 Inter; color: var(--text); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
@@ -252,11 +257,9 @@
   </table>
 </div>
 <div class="t" id="loading">Loading the chip's images</div>
-<div class="t" id="cap"><div class="h"></div><div class="s"></div></div>
+<div class="t" id="cap"><div class="h"></div><div class="s"></div><div id="exfig"></div><div id="exans"><button type="button" aria-expanded="false">Show answer</button><span hidden></span></div></div>
 <i class="edge" id="edgeL"></i><i class="edge" id="edgeR"></i>
 <div class="t" id="menu" aria-label="Modules"></div>
-<div id="exfig"></div>
-<div id="exans"><button type="button" aria-expanded="false">Show answer</button><span hidden></span></div>
 <div class="t" id="nav"><button id="prev">Back</button><button id="pause">Pause</button><button id="modbtn" aria-expanded="false" aria-controls="menu">Modules</button><div class="bar"></div><span class="num"></span><button id="next">Next</button></div>
 </div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
@@ -1189,7 +1192,7 @@ function drawExercise(ex) {
   const body = text(50, 34, `${ex.n}. ${ex.task}`, 30) +
     text(50, 76, `INPUT: ${ex.input}`, 27, "#9fb3b9") +
     text(50, 115, `ANSWER WITH: ${ex.form}`, 27, "#9fb3b9") + ex.figure();
-  el.innerHTML = `<svg viewBox="0 0 1600 480" role="img" aria-label="Exercise ${ex.n}. ${ex.task} Input: ${ex.input}. Answer with: ${ex.form}.">${body}</svg>`;
+  el.innerHTML = `<svg viewBox="0 0 1600 480" preserveAspectRatio="xMinYMid meet" role="img" aria-label="Exercise ${ex.n}. ${ex.task} Input: ${ex.input}. Answer with: ${ex.form}.">${body}</svg>`;
 }
 function words() {
   const s = STEPS[stepIdx];
@@ -1199,13 +1202,12 @@ function words() {
   drawExercise(s.ex);
   const answer = $("exans"), reveal = answer.querySelector("span");
   answer.classList.toggle("on", s.ex !== undefined);
+  $("cap").classList.toggle("ex", s.ex !== undefined);
   reveal.hidden = true; reveal.textContent = s.answer ?? "";
   answer.querySelector("button").textContent = "Show answer";
   answer.querySelector("button").setAttribute("aria-expanded", "false");
   $("cap").style.opacity = 1; $("chapter").style.opacity = 1;
   const runOn = STATES[stepIdx].run > 0.5;
-  $("cap").style.bottom = runOn ? "132px" : "132px";
-  $("cap").style.width = runOn ? "1180px" : "1180px";
   if (s.panel) $("cap").style.opacity = 0;
   if (runOn) { $("note").innerHTML = `<b style="font-weight:500">${s.h}</b><br>${s.s}`; $("cap").style.opacity = 0; }
   const g = s.legend;
