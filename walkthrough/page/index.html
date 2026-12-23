@@ -21,7 +21,7 @@
     GPU design track, read first:
       g1  Execution model: SIMT
       g2  Where the clocks go
-      g3  Divergence                            (no steps yet)
+      g3  Divergence
       g4  Instruction cache
       g5  Fetch-ahead
       g6  Warps
@@ -852,12 +852,89 @@ const G2 = [
       } } },
 ];
 addExercises("Where the clocks go", G2);
+
+// G3 takes M0's model as given and asks what it costs to let threads of one block take different branches.
+// Everything comes from TINY (tiny-gpu's design: a block follows thread 0) and DIV (DIVERGE=1: each thread keeps its
+// own PC, the warp runs the lowest one and masks the rest), both on rtl/ with memory answering in 10 clocks.
+// A thread leaves for DONE at BRzp when its pixel is outside the ball, so the lanes still active one instruction
+// after the branch are the threads inside the ball.
+const BR_AT = RUN.src.findIndex((l) => l.startsWith("BR")), DONE_AT = RUN.src.findIndex((l) => l.startsWith("STR"));
+const divIssues = new Map();                                    // block -> [pc, active-lane mask] for each instruction decoded
+DIV.w.forEach(([[st, pc, act, , , b]]) => { if (st === S_DECODE) { if (!divIssues.has(b)) divIssues.set(b, []); divIssues.get(b).push([pc, act]); } });
+const inside = (b) => (divIssues.get(b).find(([pc]) => pc === BR_AT + 1)?.[1] ?? 0);   // lanes that fall through the branch
+const mixed = [...divIssues.keys()].filter((b) => inside(b) !== 0 && inside(b) !== (1 << TPB) - 1);
+const paying = mixed.filter((b) => divIssues.get(b).length > issuesOf.get(b)), free = mixed.filter((b) => divIssues.get(b).length === issuesOf.get(b));
+const wrongBlocks = new Set(TINY.wrong.map((p) => Math.floor(p / TPB)));
+const N1 = [...divIssues.values()].reduce((a, v) => a + v.length, 0), dN = N1 - N0;
+const lineDiv = N1 * C0 + storeWait, extra = DIV.clocks - TINY.clocks;
+const BLK = mixed[0], blkRows = divIssues.get(BLK), blkIn = inside(BLK);
+const blkLeave = [...Array(TPB).keys()].filter((t) => !(blkIn >> t & 1)), blkStay = [...Array(TPB).keys()].filter((t) => blkIn >> t & 1);
+const blkWrong = TINY.wrong.filter((p) => Math.floor(p / TPB) === BLK);
+const blkSlots = blkRows.reduce((a, [, m]) => a + ones(m), 0), blkIdle = blkRows.length * TPB - blkSlots, blkMasked = blkRows.filter(([, m]) => m !== (1 << TPB) - 1).length;
+const list = (a) => a.length === 1 ? `${a[0]}` : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+const G3 = [
+  { h: "When do threads in a block disagree?", s: `BRzp (line ${BR_AT + 1}) sends a thread to DONE if its pixel is outside the ball. Along the ball's edge, one block has threads on both sides.`,
+    answer: `Threads ${list(blkLeave)} leave; thread${blkStay.length > 1 ? "s" : ""} ${list(blkStay)} draw${blkStay.length > 1 ? "" : "s"}. tiny-gpu follows thread 0, so pixel${blkWrong.length > 1 ? "s" : ""} ${list(blkWrong)} ${blkWrong.length > 1 ? "are" : "is"} wrong.`,
+    ex: { task: `In block ${BLK}, which threads leave at BRzp, and what does tiny-gpu get wrong?`, input: `block ${BLK}: pixels ${BLK * TPB} to ${BLK * TPB + TPB - 1}, expected values ${DIV.want.slice(BLK * TPB, BLK * TPB + TPB).join(", ")}; 0 means outside the ball`, form: "two lists of threads + the wrong pixels",
+      figure: () => {
+        let b = ARROW_DEFS + text(50, 168, `block ${BLK}: the four threads reach BRzp with their own pixel`, 22, "#9fb3b9");
+        for (let t = 0; t < TPB; t++) {
+          const x = 50 + t * 380, px = BLK * TPB + t;
+          b += box(x, 192, 340, 84, "#53656c", [`thread ${t} · pixel ${px}`, `expected ${DIV.want[px]}`], 22);
+          b += arrow(x + 170, 276, x + 170, 330) + text(x + 170, 366, "BRzp: ?", 22, "#4d7dff", ' text-anchor="middle"');
+          b += text(x + 170, 398, `line ${BR_AT + 2} or line ${DONE_AT + 1}`, 20, "#9fb3b9", ' text-anchor="middle"');
+        }
+        b += text(50, 462, "expected 0: outside the ball, BRzp sends the thread to DONE · ?: for you to work out · tiny-gpu's design follows thread 0", 20, "#c9d6da");
+        return b;
+      } } },
+  { h: "One warp, four threads, two paths", s: `With DIVERGE=1 each thread keeps its own PC. The warp runs the lowest one and masks off the threads waiting at a later PC.`,
+    answer: `${blkRows.length} instructions; ${blkSlots} of ${blkRows.length * TPB} thread-instructions run, ${blkIdle} idle: threads ${list(blkLeave)} on lines ${BR_AT + 2} to ${DONE_AT}.`,
+    ex: { task: `How many instructions does block ${BLK} issue, and how many slots sit idle?`, input: `block ${BLK} on the DIVERGE=1 trace; ${TPB} threads; counted at each DECODE`, form: "an instruction count + an idle-slot count",
+      figure: () => {
+        const cw = 56, x0 = 130;
+        let b = text(50, 168, `block ${BLK}: one column per instruction, one row per thread`, 22, "#9fb3b9");
+        for (let t = 0; t < TPB; t++) {
+          b += text(50, 222 + t * 54, `t${t}`, 24, "#9fb3b9");
+          blkRows.forEach(([, m], i) => { b += `<rect x="${x0 + i * cw}" y="${196 + t * 54}" width="${cw - 4}" height="46" fill="${m >> t & 1 ? "#4d7dff" : "#1b2830"}" stroke="${m >> t & 1 ? "none" : "#53656c"}" stroke-width="1.5"/>`; });
+        }
+        blkRows.forEach(([pc], i) => { if (pc === BR_AT || pc === BR_AT + 1 || pc === DONE_AT) b += text(x0 + i * cw + cw / 2 - 2, 436, pc + 1, 18, "#c9d6da", ' text-anchor="middle"'); });
+        b += text(50, 436, "line", 18, "#9fb3b9") + text(50, 466, `blue: the thread runs it · dark: masked off · line ${BR_AT + 1} is BRzp, line ${DONE_AT + 1} is the STR where the threads meet`, 20, "#c9d6da");
+        return b;
+      } } },
+  { h: "Which blocks pay?", s: `Agreeing blocks cost the same either way. tiny-gpu's design ran the ball's lines only if thread 0 was inside.`,
+    answer: `${mixed.length} blocks disagree; ${paying.length} of them (thread 0 outside) issue ${list([...new Set(paying.map((b) => divIssues.get(b).length - issuesOf.get(b)))])} more each. All ${TINY.wrong.length} wrong pixels fall in ${[...wrongBlocks].every((b) => mixed.includes(b)) ? `the ${mixed.length} that disagree` : `${wrongBlocks.size} blocks`}.`,
+    ex: { task: `How many blocks disagree at BRzp, and how many of them issue more?`, input: `${blocks} blocks; tiny-gpu's design issued ${[...new Set([...issuesOf.values()])].sort().join(" or ")} instructions per block`, form: "two block counts",
+      figure: () => {
+        const cell = 90, gap = 6, sub = cell / TPB;
+        let b = text(50, 168, `the ${blocks} blocks in order, ${Math.ceil(blocks / 16)} rows of 16; each block shows its threads 0 to ${TPB - 1}, left to right`, 21, "#9fb3b9");
+        for (let k = 0; k < blocks; k++) {
+          const x = 50 + (k % 16) * (cell + gap), y = 182 + Math.floor(k / 16) * 34;
+          for (let t = 0; t < TPB; t++) b += `<rect x="${x + t * sub}" y="${y}" width="${sub - 2}" height="28" fill="${inside(k) >> t & 1 ? "#4d7dff" : "#2a3a42"}"/>`;
+        }
+        b += swatch(50, 380, "#4d7dff", "thread inside the ball: falls through BRzp", 21) + swatch(50, 414, "#2a3a42", "thread outside the ball: branches to DONE", 21);
+        b += text(50, 462, "blocks that disagree: ? · of those, blocks that issue more than tiny-gpu's design: ?", 22, "#4d7dff");
+        return b;
+      } } },
+  { h: "What does being right cost?", s: `Letting every thread follow its own path fixes ${TINY.wrong.length} wrong pixels. The cost is more instruction issues, and M0's line prices an issue at C = ${C0} clocks.`,
+    answer: `${dN} more issues × ${C0} = ${fmt(dN * C0)} clocks. The line gives ${fmt(lineDiv)}; measured ${fmt(DIV.clocks)}: gap ${fmt(DIV.clocks - lineDiv)}; M0's gap was ${fmt(gap0)}.`,
+    ex: { task: "How many more clocks do the extra issues cost, and what does the line predict?", input: `N: ${fmt(N0)} → ${fmt(N1)}; C = ${C0}; M = ${fmt(storeWait)}; W = 1; measured ${fmt(DIV.clocks)}`, form: "a clock count + the line's total + its gap",
+      figure: () => {
+        const cols = [50, 520, 820, 1130];
+        let b = ["", "tiny-gpu's design", "DIVERGE=1", "change"].map((h, i) => text(cols[i], 176, h, 21, "#9fb3b9")).join("");
+        [["N, issues", fmt(N0), fmt(N1), "?"], ["line, clocks", fmt(line0), "?", "?"], ["measured", fmt(TINY.clocks), fmt(DIV.clocks), fmt(extra)], ["gap", fmt(TINY.clocks - line0), "?", "?"], ["wrong pixels", TINY.wrong.length, DIV.wrong.length, `−${TINY.wrong.length - DIV.wrong.length}`]]
+          .forEach((r, k) => { b += r.map((v, i) => text(cols[i], 226 + k * 50, v, 27, v === "?" ? "#4d7dff" : "#f2f7f8")).join(""); });
+        b += text(50, 466, `line = N × C + M, with C = ${C0} and M = ${fmt(storeWait)} · ?: for you to work out`, 21, "#c9d6da");
+        return b;
+      } } },
+];
+addExercises("Divergence", G3);
 STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the step's identity
 // The modules. A step belongs to exactly one, by its number above; titles and intros are drafts.
 const MODULES = [
   { id: "m0", title: "The whole system", intro: "Follow one launch through the GPU, predict its clocks with one line, and check the line on rtl/.", steps: [1, 45, 46, 47, 48, 30, 39] },
   { id: "g1", title: "Execution model: SIMT", intro: "Many threads, one instruction stream: what a thread computes, what a block shares, and how blocks reach cores.", steps: [49, 50, 51, 52] },
   { id: "g2", title: "Where the clocks go", intro: `One instruction on the two-warps build, then tiny-gpu's design: why a fetch takes ${fetch0} clocks and where ${fmt(TINY.clocks)} go.`, steps: [31, 32, 33, 34, 35, 53, 54, 55, 56] },
+  { id: "g3", title: "Divergence", intro: `When threads in one block take different branches: who leaves, who waits masked off, and what ${TINY.wrong.length} wrong pixels cost to fix.`, steps: [57, 58, 59, 60] },
   { id: "g4", title: "Instruction cache", intro: "Predict and measure the cost of fetching instructions.", steps: [41, 42, 43, 44, 25] },
   { id: "g5", title: "", intro: "", steps: [26] },
   { id: "g6", title: "", intro: "", steps: [24, 36, 37, 38] },
