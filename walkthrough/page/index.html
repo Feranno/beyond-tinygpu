@@ -987,7 +987,7 @@ const TAKEN = withC.target.find(({ c }) => c.fetch === hit).c.b;
 const dLat = 10, firstAdd = (blocks + misses) * dLat;                              // each store waits on data memory; each first fetch of a line waits on program memory
 const G5 = [
   { h: "Fetch-ahead without the cache", s: `With PIPELINE=1 the warp asks for line + 1 during REQUEST; the word is needed at the next DECODE. With the cache off, a fetch takes ${uncached} clocks.`,
-    answer: `Only ${COVER} of ${uncached} clocks hide: C = ${AFTER_FETCH.length}+${exposed} = ${AFTER_FETCH.length + exposed}, ${fmt(lineFirst)}; measured ${fmt(FA.clocks)} (${sgn(gapFA)} = ${sgn(dStart + dStore + dBranch)} + ${restFA}, M0's gap).`,
+    answer: `${COVER} of ${uncached} hide: C = ${AFTER_FETCH.length}+${exposed} = ${AFTER_FETCH.length + exposed}, ${fmt(lineFirst)}; measured ${fmt(FA.clocks)} (${sgn(gapFA)} = ${sgn(dStart + dStore + dBranch)} starts, store, branches + ${restFA}, M0's gap).`,
     ex: { task: "Predict the ball's clocks with fetch-ahead but no cache.", input: `fetch ${uncached} clocks; the fetch can hide under REQUEST to UPDATE (${COVER}); N = ${fmt(nIssues)}, M = ${fmt(storeWait)}`, form: "a clock count + why C = 5 is wrong",
       figure: () => {
         const u = 30;
@@ -1000,7 +1000,7 @@ const G5 = [
         return t + text(50, 456, "the store's WAIT lasts 15 clocks; a wrong guess is fetched and dropped", 21, "#9fb3b9");
       } } },
   { h: "A slower memory", s: `Memory now answers in 20 clocks, so a fetch takes ${20 + HOPS} and the store's WAIT the same. Still no cache. The saving was ${fmt(saved10)} clocks at 10.`,
-    answer: `${fmt(saved20)} = ${fmt(LAT20.divergence)} − ${fmt(LAT20.fetchahead)}, not ${fmt(2 * saved10)}: ${fmt(savedFirst)} ${sgn(storeGain)} store successors ${sgn(-targetLoss)} branch targets ${sgn(-startLoss)} starts.`,
+    answer: `${fmt(saved20)} = ${fmt(LAT20.divergence)} − ${fmt(LAT20.fetchahead)}, not ${fmt(2 * saved10)}: cover stays ${COVER}, so ${fmt(savedFirst)} ${sgn(storeGain)} store successors ${sgn(-targetLoss)} targets ${sgn(-startLoss)} starts.`,
     ex: { task: "How many clocks does fetch-ahead save with memory at 20 clocks?", input: `no cache; saved ${fmt(saved10)} of ${fmt(DIV.clocks)} at 10 clocks; ${fmt(nIssues)} issues, ${blocks} stores, ${noC.target.length} taken branches`, form: "a clock count + what grew and what did not",
       figure: () => {
         const cols = [50, 520, 920, 1250];
