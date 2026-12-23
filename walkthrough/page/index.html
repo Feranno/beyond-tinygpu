@@ -879,12 +879,12 @@ const G3 = [
       figure: () => {
         let b = ARROW_DEFS + text(50, 168, `block ${BLK}: the four threads reach BRzp with their own pixel`, 22, "#9fb3b9");
         for (let t = 0; t < TPB; t++) {
-          const x = 50 + t * 380, stay = blkIn >> t & 1, px = BLK * TPB + t;
-          b += box(x, 192, 340, 84, stay ? "#4d7dff" : "#53656c", [`thread ${t} · pixel ${px}`, `expected ${DIV.want[px]}`], 22);
-          b += arrow(x + 170, 276, x + 170, 330) + text(x + 170, 366, stay ? "falls through: draws" : "branches to DONE", 22, stay ? "#4d7dff" : "#c9d6da", ' text-anchor="middle"');
-          b += text(x + 170, 398, stay ? `line ${BR_AT + 2}` : `line ${DONE_AT + 1}`, 20, "#9fb3b9", ' text-anchor="middle"');
+          const x = 50 + t * 380, px = BLK * TPB + t;
+          b += box(x, 192, 340, 84, "#53656c", [`thread ${t} · pixel ${px}`, `expected ${DIV.want[px]}`], 22);
+          b += arrow(x + 170, 276, x + 170, 330) + text(x + 170, 366, "BRzp: ?", 22, "#4d7dff", ' text-anchor="middle"');
+          b += text(x + 170, 398, `line ${BR_AT + 2} or line ${DONE_AT + 1}`, 20, "#9fb3b9", ' text-anchor="middle"');
         }
-        b += swatch(50, 462, "#4d7dff", "inside the ball", 21) + swatch(330, 462, "#53656c", "outside the ball", 21) + text(660, 462, "tiny-gpu's design follows thread 0 and sends all four the same way", 21, "#c9d6da");
+        b += text(50, 462, "expected 0: outside the ball, BRzp sends the thread to DONE · ?: for you to work out · tiny-gpu's design follows thread 0", 20, "#c9d6da");
         return b;
       } } },
   { h: "One warp, four threads, two paths", s: `With DIVERGE=1 each thread keeps its own PC. The warp runs the lowest one and masks off the threads waiting at a later PC.`,
@@ -902,18 +902,17 @@ const G3 = [
         return b;
       } } },
   { h: "Which blocks pay?", s: `Agreeing blocks cost the same either way. tiny-gpu's design ran the ball's lines only if thread 0 was inside.`,
-    answer: `${mixed.length} blocks disagree; ${paying.length} of them (thread 0 outside) issue ${list([...new Set(paying.map((b) => divIssues.get(b).length - issuesOf.get(b)))])} more each. All ${TINY.wrong.length} wrong pixels fall in ${[...wrongBlocks].every((b) => mixed.includes(b)) ? "these blocks" : `${wrongBlocks.size} blocks`}.`,
+    answer: `${mixed.length} blocks disagree; ${paying.length} of them (thread 0 outside) issue ${list([...new Set(paying.map((b) => divIssues.get(b).length - issuesOf.get(b)))])} more each. All ${TINY.wrong.length} wrong pixels fall in ${[...wrongBlocks].every((b) => mixed.includes(b)) ? `the ${mixed.length} that disagree` : `${wrongBlocks.size} blocks`}.`,
     ex: { task: `How many blocks disagree at BRzp, and how many of them issue more?`, input: `${blocks} blocks; tiny-gpu's design issued ${[...new Set([...issuesOf.values()])].sort().join(" or ")} instructions per block`, form: "two block counts",
       figure: () => {
-        const cell = 90, gap = 6;
-        let b = text(50, 168, `the ${blocks} blocks in order, ${Math.ceil(blocks / 16)} rows of 16`, 21, "#9fb3b9");
+        const cell = 90, gap = 6, sub = cell / TPB;
+        let b = text(50, 168, `the ${blocks} blocks in order, ${Math.ceil(blocks / 16)} rows of 16; each block shows its threads 0 to ${TPB - 1}, left to right`, 21, "#9fb3b9");
         for (let k = 0; k < blocks; k++) {
           const x = 50 + (k % 16) * (cell + gap), y = 182 + Math.floor(k / 16) * 34;
-          const color = paying.includes(k) ? PCOL.mem : free.includes(k) ? "#4d7dff" : "#2a3a42";
-          b += `<rect x="${x}" y="${y}" width="${cell}" height="28" fill="${color}"/>`;
+          for (let t = 0; t < TPB; t++) b += `<rect x="${x + t * sub}" y="${y}" width="${sub - 2}" height="28" fill="${inside(k) >> t & 1 ? "#4d7dff" : "#2a3a42"}"/>`;
         }
-        b += swatch(50, 366, PCOL.mem, `${paying.length} blocks: thread 0 outside, now issue more`, 21) + swatch(50, 400, "#4d7dff", `${free.length} blocks: thread 0 inside, same issues as before`, 21) + swatch(50, 434, "#2a3a42", `${blocks - mixed.length} blocks: all threads agree`, 21);
-        b += text(900, 400, `${mixed.length} disagree · ${TINY.wrong.length} wrong pixels before`, 24);
+        b += swatch(50, 380, "#4d7dff", "thread inside the ball: falls through BRzp", 21) + swatch(50, 414, "#2a3a42", "thread outside the ball: branches to DONE", 21);
+        b += text(50, 462, "blocks that disagree: ? · of those, blocks that issue more than tiny-gpu's design: ?", 22, "#4d7dff");
         return b;
       } } },
   { h: "What does being right cost?", s: `Letting every thread follow its own path fixes ${TINY.wrong.length} wrong pixels. The cost is more instruction issues, and M0's line prices an issue at C = ${C0} clocks.`,
