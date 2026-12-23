@@ -585,7 +585,6 @@ const line0 = N0 * C0 + storeWait;                             // W = 1: one war
 const doneEach = inState[S_DONE] / blocks, handoff = inState[S_DONE] + inState[S_IDLE];
 const twice = N0 + storeWait - inState[S_WAIT];              // the store's one WAIT clock, in C and again in M
 const gap0 = TINY.clocks - line0;
-// One cell per clock, coloured by the line's term it belongs to
 const SCOL = { [S_IDLE]: PCOL.control, [S_FETCH]: "#4d7dff", [S_WAIT]: PCOL.mem, [S_DONE]: PCOL.control };
 const SLET = { 2: "D", 3: "R", 4: "W", 5: "E", 6: "U" };
 const strip = (rows, x, y, w, h) => rows.map(([st], i) => {
