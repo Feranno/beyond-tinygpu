@@ -599,6 +599,7 @@ const block10 = TINY.w.filter((r) => r[5] === 10), first10 = block10.findIndex((
 const box = (x, y, w, h, stroke, lines, size = 22) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#0b141b" stroke="${stroke}" stroke-width="2.5"/>` +
   lines.map((l, i) => text(x + w / 2, (y + h / 2 + (i - (lines.length - 1) / 2) * size * 1.2 + size * 0.36).toFixed(1), l, size, "#f2f7f8", ' text-anchor="middle"')).join("");
 const mark = (x, y, n) => `<circle cx="${x}" cy="${y}" r="15" fill="#f2f7f8"/>` + text(x, y + 7, n, 20, "#05090e", ' text-anchor="middle" font-weight="700"');
+const ARROW_DEFS = `<defs><marker id="m0arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c9d6da"/></marker></defs>`;   // every figure that calls arrow() includes it: each step replaces the SVG
 const arrow = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#c9d6da" stroke-width="2.5" marker-end="url(#m0arrow)"/>`;
 const M0 = [
   { h: "How many clocks should the ball take?", s: "Follow the numbered arrows: the dispatcher hands one core blocks of four threads, and the core runs each block one instruction at a time.",
@@ -606,7 +607,7 @@ const M0 = [
     ex: { task: "How many blocks does the dispatcher hand the core?", input: "255 threads; 4 threads per block; one core", form: "blocks + threads in the last block",
       figure: () => {
         const gray = "#61757b";
-        let b = `<defs><marker id="m0arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c9d6da"/></marker></defs>`;
+        let b = ARROW_DEFS;
         b += `<rect x="195" y="140" width="725" height="325" rx="10" fill="none" stroke="#3a4a50" stroke-width="2" stroke-dasharray="8 6"/>` + text(908, 166, "GPU chip", 19, "#9fb3b9", ' text-anchor="end"');
         b += box(40, 190, 120, 165, gray, ["host"], 24);
         b += box(215, 180, 155, 70, PCOL.mem, ["DCR", "255 threads"], 20) + box(215, 295, 155, 70, PCOL.mem, ["dispatcher", "blocks of 4"], 20);
@@ -795,38 +796,30 @@ const memWait = inState[S_FETCH] + storeWait, otherClocks = TINY.clocks - memWai
 const pctOf = (n) => (100 * n / TINY.clocks).toFixed(1) + "%";
 const predictAt = (lat) => N0 * (lat + HOPS + AFTER_FETCH.length) + blocks * (lat + HOPS);   // M0's line, with FETCH and a store's WAIT both lat + HOPS
 const G2 = [
-  { h: "Five stages, five clocks", s: "Two of the six stages can wait for something: FETCH for the instruction, WAIT for the load-store units. The other four end after one clock.",
+  { h: "Which stages wait?", s: "These exercises measure tiny-gpu's design, not the two-warps build above. Two of its six stages can wait: FETCH for the instruction, WAIT for the load-store units.",
     answer: `FETCH: ${stageRun[S_FETCH][1]} clocks, every time. WAIT: ${stageRun[S_WAIT][0]} clock, except ${stageRun[S_WAIT][1]} at the store. DECODE, REQUEST, EXECUTE and UPDATE: ${stageRun[2][1]} clock each.`,
-    ex: { task: "Which stages can last more than one clock, and how long is the longest run of each?", input: `rtl/ trace, tiny-gpu's design: every stage of every one of its ${fmt(N0)} instructions`, form: "the stage names + each one's longest run in clocks",
+    ex: { task: "Which stages can last more than one clock, and how long is the longest run of each?", input: `rtl/ trace, tiny-gpu's design: block ${LANE_EX}'s first two instructions, then its STR`, form: "the stage names + each one's longest run in clocks",
       figure: () => {
-        let b = text(50, 160, "one bar per stage: the shortest to the longest run of that stage in the trace", 21, "#9fb3b9");
-        [[S_FETCH, "FETCH", "waits for the fetcher", "#4d7dff"], [2, "DECODE", "nothing: next clock", "#53656c"], [3, "REQUEST", "nothing: next clock", "#53656c"],
-          [S_WAIT, "WAIT", "waits for the LSUs", PCOL.mem], [5, "EXECUTE", "nothing: next clock", "#53656c"], [6, "UPDATE", "nothing: next clock", "#53656c"]].forEach(([st, name, why, c], k) => {
-          const y = 184 + k * 44, [lo, hi] = stageRun[st];
-          b += text(50, y + 28, name, 25) + `<rect x="230" y="${y}" width="${hi * 44}" height="34" fill="${c}" opacity="0.4"/><rect x="230" y="${y}" width="${lo * 44 - 2}" height="34" fill="${c}"/>` +
-            text(230 + hi * 44 + 20, y + 28, lo === hi ? `${hi} clock${hi > 1 ? "s" : ""}` : `${lo} to ${hi} clocks`, 25) + text(1210, y + 28, why, 21, "#c9d6da");
-        });
-        return b + text(50, 466, "solid: the shortest run · faded: up to the longest · right: what ends the stage", 20, "#9fb3b9");
+        const rowsOf = (from, n) => block10.slice(from, from + n), cw = 22;
+        const first = rowsOf(first10, 2 * C0), str = block10.findIndex((r) => r[0] === S_FETCH && r[1] === STR_AT);
+        const store = block10.slice(str, str + fetch0 + 4 + perStore);
+        let b = text(50, 160, `block ${LANE_EX}: its first 2 instructions · one cell per clock`, 21, "#9fb3b9") + strip(first, 50, 172, first.length * cw, 40);
+        b += text(50, 276, `block ${LANE_EX}: STR, the instruction that stores · one cell per clock`, 21, "#9fb3b9") + strip(store, 50, 288, store.length * cw, 40);
+        return b + stageKey(466);
       } } },
-  { h: `Why a fetch takes ${fetch0} clocks`, s: `Memory answers ${MEM_LAT} clocks after a request; the other ${HOPS} clocks are registers holding the request and answer on the way, one clock each.`,
-    answer: `${MEM_LAT} + ${HOPS} = ${fetch0}. With memory at ${SLOW_MEM[0][0]} and ${SLOW_MEM[1][0]} clocks, FETCH takes ${SLOW_MEM[0][0] + HOPS} and ${SLOW_MEM[1][0] + HOPS}: always the latency plus ${HOPS}. So C = ${MEM_LAT} + ${HOPS} + ${AFTER_FETCH.length} = ${C0}.`,
-    ex: { task: `How many of the ${fetch0} FETCH clocks are memory latency, and how many are left?`, input: `memory answers ${MEM_LAT} clocks after a request (LAT in trace_top.sv); FETCH = ${fetch0} clocks`, form: "two clock counts that add to FETCH",
+  { h: `Why a fetch takes ${fetch0} clocks`, s: `Memory answers ${MEM_LAT} clocks after a request. On the way there and back, the request and the answer pass through registers that each hold them for one clock.`,
+    answer: `${MEM_LAT} + ${HOPS} = ${fetch0}: the ${HOPS} boxes besides memory are registers, one clock each. With memory at ${SLOW_MEM[0][0]} and ${SLOW_MEM[1][0]} clocks, FETCH takes ${SLOW_MEM[0][0] + HOPS} and ${SLOW_MEM[1][0] + HOPS}: always the latency plus ${HOPS}. So C = ${MEM_LAT} + ${HOPS} + ${AFTER_FETCH.length} = ${C0}.`,
+    ex: { task: `How many of the ${fetch0} FETCH clocks are not the memory's own latency?`, input: `memory answers ${MEM_LAT} clocks after a request (LAT in trace_top.sv); FETCH = ${fetch0} clocks`, form: "a clock count",
       figure: () => {
-        const u = 60;
-        let b = text(50, 160, `FETCH: ${fetch0} clocks, one cell per clock (the order inside is not drawn)`, 21, "#9fb3b9");
-        b += `<rect x="50" y="172" width="${MEM_LAT * u - 2}" height="38" fill="${PCOL.mem}"/>` + text(50 + MEM_LAT * u / 2, 199, `memory: ${MEM_LAT}`, 24, "#05090e", ' text-anchor="middle" font-weight="700"');
-        b += `<rect x="${50 + MEM_LAT * u}" y="172" width="${HOPS * u - 2}" height="38" fill="#53656c"/>` + text(50 + (MEM_LAT + HOPS / 2) * u, 199, `registers: ${HOPS}`, 24, "#f2f7f8", ' text-anchor="middle" font-weight="700"');
-        b += text(50, 240, `the path of one fetch: ${HOPS} numbered registers, one clock each`, 21, "#9fb3b9");
+        let b = ARROW_DEFS + text(50, 168, "the path of one fetch: a box that is not memory holds the request or answer for one clock", 21, "#9fb3b9");
         const path = [["fetcher", "raises valid"], ["controller", "asks memory"], null, ["controller", "returns ready"], ["fetcher", "holds the word"], ["scheduler", "moves to DECODE"]];
-        let n = 0;
         path.forEach((p, i) => {
           const x = 50 + i * 262;
-          if (!p) b += box(x, 262, 240, 76, PCOL.mem, ["program memory", `${MEM_LAT} clocks`], 21);
-          else b += box(x, 262, 240, 76, "#8a9da3", p, 21) + mark(x + 18, 262, ++n);
-          if (i < path.length - 1) b += arrow(x + 240, 300, x + 262, 300);
+          b += p ? box(x, 200, 240, 76, "#8a9da3", p, 21) : box(x, 200, 240, 76, PCOL.mem, ["program memory", `${MEM_LAT} clocks`], 21);
+          if (i < path.length - 1) b += arrow(x + 240, 238, x + 262, 238);
         });
-        b += text(50, 396, `a store's WAIT crosses the same path to data memory: ${stageRun[S_WAIT][1]} clocks in the trace`, 25);
-        b += text(50, 440, `C = ${MEM_LAT} + ${HOPS} (FETCH) + ${AFTER_FETCH.length} (${AFTER_FETCH.join(" ")}) = ${C0}`, 30, "#4d7dff");
+        b += swatch(50, 346, PCOL.mem, "memory: its own latency", 22) + swatch(50, 384, "#8a9da3", "register: holds a value for one clock", 22);
+        b += text(50, 450, `a store's WAIT crosses the same path to data memory: ${stageRun[S_WAIT][1]} clocks in the trace`, 25);
         return b;
       } } },
   { h: "Change the memory, change C", s: `FETCH and the store's WAIT both take the latency plus ${HOPS}, so the one line follows the memory. The bench was rerun with memory at ${SLOW_MEM[0][0]} and ${SLOW_MEM[1][0]} clocks.`,
@@ -836,12 +829,11 @@ const G2 = [
         const cols = [50, 330, 450, 560, 760, 990, 1230];
         let b = ["memory", "FETCH", "C", "M", "line", "measured", "gap"].map((h, i) => text(cols[i], 176, h, 21, "#9fb3b9")).join("");
         [SLOW_MEM[0], [MEM_LAT, TINY.clocks], SLOW_MEM[1]].forEach(([l, m], k) => {
-          const y = 226 + k * 50, line = predictAt(l);
-          b += [`${l} clocks`, l + HOPS, l + HOPS + AFTER_FETCH.length, fmt(blocks * (l + HOPS)), fmt(line), fmt(m), m - line].map((v, i) => text(cols[i], y, v, 27, i === 4 ? "#4d7dff" : "#f2f7f8")).join("");
+          const y = 226 + k * 50, line = predictAt(l), asked = k === 0;
+          b += [`${l} clocks`, l + HOPS, l + HOPS + AFTER_FETCH.length, fmt(blocks * (l + HOPS)), fmt(line), fmt(m), m - line].map((v, i) => text(cols[i], y, asked && i > 0 && i !== 5 ? "?" : v, 27, i === 4 ? "#4d7dff" : "#f2f7f8")).join("");
         });
         b += text(50, 376, `line = ${fmt(N0)} × C + ${blocks} × FETCH · gap = measured − line`, 25, "#c9d6da");
-        b += text(50, 420, `${gap0} every time: ${handoff} hand-off clocks − ${twice} counted twice, whatever the memory`, 28);
-        b += text(50, 462, "blue: the line's prediction · the middle row is the run M0 measured", 20, "#9fb3b9");
+        b += text(50, 462, "blue: the line's prediction · ?: for you to work out · the middle row is the run M0 measured", 20, "#9fb3b9");
         return b;
       } } },
   { h: "Where the clocks go", s: `Sort every clock of the run by what the core is doing. FETCH is ${fetch0} of each instruction's ${C0} clocks, so most of the run is the core waiting for program memory.`,
@@ -851,9 +843,9 @@ const G2 = [
         const parts = [[inState[S_FETCH], "#4d7dff"], [storeWait, PCOL.mem], [otherClocks, "#53656c"], [aluClocks, PCOL.alu]];
         let b = text(50, 168, `all ${fmt(TINY.clocks)} clocks, by what the core waits for or does`, 22, "#9fb3b9"), x = 50;
         parts.forEach(([n, c]) => { const w = 1500 * n / TINY.clocks; b += `<rect x="${x.toFixed(1)}" y="184" width="${Math.max(2, w - 2).toFixed(1)}" height="46" fill="${c}"/>`; x += w; });
-        b += swatch(50, 282, "#4d7dff", `FETCH ${fmt(inState[S_FETCH])} = ${pctOf(inState[S_FETCH])}`, 24) + swatch(50, 322, PCOL.mem, `store WAIT ${fmt(storeWait)} = ${pctOf(storeWait)}`, 24) +
-          swatch(800, 282, PCOL.alu, `ALU computing ${fmt(aluClocks)} = ${pctOf(aluClocks)}`, 24) + swatch(800, 322, "#53656c", `everything else ${fmt(otherClocks)} = ${pctOf(otherClocks)}`, 24);
-        b += text(50, 396, `waiting on memory: ${fmt(inState[S_FETCH])} + ${fmt(storeWait)} = ${fmt(memWait)} clocks = ${pctOf(memWait)}`, 31, "#4d7dff");
+        b += swatch(50, 282, "#4d7dff", `FETCH ${fmt(inState[S_FETCH])}`, 24) + swatch(50, 322, PCOL.mem, `store WAIT ${fmt(storeWait)}`, 24) +
+          swatch(800, 282, PCOL.alu, `ALU computing ${fmt(aluClocks)}`, 24) + swatch(800, 322, "#53656c", `everything else ${fmt(otherClocks)}`, 24);
+        b += text(50, 396, "waiting on memory = FETCH + store WAIT", 28, "#4d7dff");
         b += text(50, 440, "everything else: DECODE, REQUEST, UPDATE, the other EXECUTEs, one-clock WAITs, DONE, IDLE", 20, "#9fb3b9");
         b += text(50, 468, "an instruction cache that answers a fetch sooner shrinks the blue bar: module G4", 21, "#c9d6da");
         return b;
@@ -865,7 +857,7 @@ STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the
 const MODULES = [
   { id: "m0", title: "The whole system", intro: "Follow one launch through the GPU, predict its clocks with one line, and check the line on rtl/.", steps: [1, 45, 46, 47, 48, 30, 39] },
   { id: "g1", title: "Execution model: SIMT", intro: "Many threads, one instruction stream: what a thread computes, what a block shares, and how blocks reach cores.", steps: [49, 50, 51, 52] },
-  { id: "g2", title: "Where the clocks go", intro: "Follow one instruction through its stages, see why a fetch takes 15 clocks, and find where the ball's 30,849 clocks are spent.", steps: [31, 32, 33, 34, 35, 53, 54, 55, 56] },
+  { id: "g2", title: "Where the clocks go", intro: `Follow one instruction through its stages on the two-warps build, then measure tiny-gpu's design: why a fetch takes ${fetch0} clocks and where its ${fmt(TINY.clocks)} clocks are spent.`, steps: [31, 32, 33, 34, 35, 53, 54, 55, 56] },
   { id: "g4", title: "Instruction cache", intro: "Predict and measure the cost of fetching instructions.", steps: [41, 42, 43, 44, 25] },
   { id: "g5", title: "", intro: "", steps: [26] },
   { id: "g6", title: "", intro: "", steps: [24, 36, 37, 38] },
