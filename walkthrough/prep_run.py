@@ -1,10 +1,9 @@
-"""Turns the clock traces into the files the walkthrough page plays: page/assets/run.json (two warps)
-and run_tiny.json (tiny-gpu's design). Run `make trace` from the repo root first.
+"""Turns the five clock traces into files the walkthrough page plays. Run `make -C walkthrough/trace` first.
 
   python3 walkthrough/prep_run.py
 
 Per clock: each warp's [stage, pc, active lanes, fetch-ahead state, fetch-ahead pc, block]. Derived:
-  miss   a fetch that lasted 3 or more clocks went out to program memory; 1-2 clocks was a cache hit
+  miss   run.json only: a length-based fetch indicator for the existing two-warp visualisation
   done   the clock each pixel was stored: its warp left WAIT on the STR (pc 23)
   alu    running count of lane-clocks the ALUs spent on math (CMP ADD SUB MUL DIV in EXECUTE)"""
 import json
@@ -41,24 +40,32 @@ def alu_count(tr, prog):
     return out
 
 
-def two_warps():
-    d = json.loads((TRACE / "ball_two_warps.json").read_text())
+def extended(design, warps):
+    d = json.loads((TRACE / f"ball_{design}.json").read_text())
     tr, n = d["trace"], len(d["trace"])
-    miss = [[0, 0] for _ in tr]
-    for w in range(2):
-        i = 0
-        while i < n:
-            if tr[i][1][w][0] == 1:
-                j = i
-                while j < n and tr[j][1][w][0] == 1 and tr[j][1][w][1] == tr[i][1][w][1]:
-                    j += 1
-                for k in range(i, j):
-                    miss[k][w] = 1 if j - i >= 3 else 0
-                i = j
-            else:
-                i += 1
-    return {"src": source(), "clocks": d["clocks"], "w": [ws for _, ws in tr], "miss": miss,
-            "done": stored(tr, True), "alu": alu_count(tr, d["program"]), "pix": d["out"]}
+    result = {"src": source(), "clocks": d["clocks"], "w": [ws for _, ws in tr],
+              "done": stored(tr, True), "alu": alu_count(tr, d["program"]), "pix": d["out"]}
+    if warps == 2:
+        miss = [[0] * warps for _ in tr]
+        for w in range(warps):
+            i = 0
+            while i < n:
+                if tr[i][1][w][0] == 1:
+                    j = i
+                    while j < n and tr[j][1][w][0] == 1 and tr[j][1][w][1] == tr[i][1][w][1]:
+                        j += 1
+                    for k in range(i, j):
+                        miss[k][w] = 1 if j - i >= 3 else 0
+                    i = j
+                else:
+                    i += 1
+        # Preserve the existing two-warp output's field order.
+        result = {"src": result["src"], "clocks": result["clocks"], "w": result["w"], "miss": miss,
+                  "done": result["done"], "alu": result["alu"], "pix": result["pix"]}
+    else:
+        result["want"] = d["want"]
+        result["wrong"] = [i for i in range(255) if d["out"][i] != d["want"][i]]
+    return result
 
 
 def tiny():
@@ -72,6 +79,7 @@ def tiny():
 
 
 if __name__ == "__main__":
-    for name, data in (("run.json", two_warps()), ("run_tiny.json", tiny())):
+    for name, data in (("run.json", extended("two_warps", 2)), ("run_tiny.json", tiny()),
+                       *((f"run_{design}.json", extended(design, 1)) for design in ("divergence", "cache", "pipeline"))):
         (ASSETS / name).write_text(json.dumps(data, separators=(",", ":")))
         print(f"{name}: {data['clocks']:,} clocks, ALU busy {100 * data['alu'][-1] / (4 * data['clocks']):.1f}%")

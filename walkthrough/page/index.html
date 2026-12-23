@@ -15,7 +15,7 @@
 
   Modules. The 40 steps are grouped into modules (MODULES in the script); each step is unchanged and sits in
   exactly one. ?module=<id> opens a module, ?module=<id>&step=k its k-th step, and ?step=N alone still opens
-  today's step N, numbered as before the grouping. Module titles and intros are left empty on purpose.
+  today's step N, numbered as before the grouping. Module titles and intros are drafted for editing.
   Planned map; a module with no steps yet is not listed in MODULES, so the page hides it:
     m0  The whole system
     GPU design track, read first:
@@ -60,6 +60,13 @@
   #legend .l { font: 400 22px/1.4 Inter; color: var(--muted); }
   #legend .row { font: 400 24px/1.55 Inter; }
   #legend b { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-left: 12px; vertical-align: -2px; }
+  #g4facts { position: absolute; left: 160px; right: 160px; top: 210px; height: 480px; display: none; align-items: center; justify-content: center; pointer-events: none; }
+  #g4facts.on { display: flex; }
+  #g4facts svg { width: 100%; height: 100%; }
+  #g4answer { position: absolute; left: 156px; top: 720px; display: none; font: 400 24px/1.4 Inter; color: #d6e2e5; }
+  #g4answer.on { display: block; }
+  #g4answer button { font: inherit; color: var(--text); background: #19252c; border: 1px solid #61757b; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
+  #g4answer span { margin-left: 18px; }
   /* step controls */
   #nav { left: 96px; right: 96px; bottom: 44px; display: flex; align-items: center; gap: 24px; opacity: 1; }
   #nav button { font: 500 22px/1 Inter; color: var(--text); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
@@ -75,7 +82,7 @@
   /* the module menu */
   #menu { position: absolute; left: 96px; bottom: 112px; width: 1180px; max-height: 880px; overflow: auto; padding: 14px; border-radius: 14px; display: none;
     background: #05090e; border: 1px solid rgba(255,255,255,.18); }
-  #menu.open { display: block; }
+  #menu.open { display: block; z-index: 2; }
   #menu a { display: grid; grid-template-columns: 56px 330px 1fr 250px; gap: 18px; align-items: baseline; padding: 11px 14px; border-radius: 10px; color: var(--text); text-decoration: none; }
   #menu a:hover, #menu a:focus-visible { background: rgba(255,255,255,.1); outline: none; }
   #menu a.here { background: rgba(0,209,255,.14); }
@@ -247,6 +254,8 @@
 <div class="t" id="cap"><div class="h"></div><div class="s"></div></div>
 <i class="edge" id="edgeL"></i><i class="edge" id="edgeR"></i>
 <div class="t" id="menu" aria-label="Modules"></div>
+<div id="g4facts"></div>
+<div id="g4answer"><button type="button" aria-expanded="false">Show answer</button><span hidden></span></div>
 <div class="t" id="nav"><button id="prev">Back</button><button id="pause">Pause</button><button id="modbtn" aria-expanded="false" aria-controls="menu">Modules</button><div class="bar"></div><span class="num"></span><button id="next">Next</button></div>
 </div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
@@ -258,7 +267,7 @@ const $ = (id) => document.getElementById(id);
 const fitFrame = () => { const s = Math.min(innerWidth / FW, innerHeight / FH); $("frame").style.transform = `scale(${s}) translate(-50%, -50%)`; };
 fitFrame(); addEventListener("resize", fitFrame);
 const J = async (u) => (await fetch(u)).json();
-const [SEC, REGS, PARTS, HI, HI2, RUN, PBOX, TINY] = await Promise.all(["section", "regs", "parts", "hires", "hires2", "run", "partbox", "run_tiny"].map((n) => J(`assets/${n}.json`)));
+const [SEC, REGS, PARTS, HI, HI2, RUN, PBOX, TINY, DIV, CACHE] = await Promise.all(["section", "regs", "parts", "hires", "hires2", "run", "partbox", "run_tiny", "run_divergence", "run_cache"].map((n) => J(`assets/${n}.json`)));
 const W = 1378.16, H = 225.76;
 const [wx0, wy0, wx1, wy1] = SEC.window, WW = wx1 - wx0, WH = wy1 - wy0, YC = SEC.ycut;
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
@@ -482,12 +491,40 @@ const STEPS = [
   { ch: "Side by side", race: 3000, cam: cmpView, set: { run: 0, play: 0, dim: 0, cmp: 1, tiny: 1 }, panel: 1, dur: 1.0, h: "", s: "" },
   { ch: "What's next", cam: cmpView, set: { cmp: 0, die: 0, tiny: 0, next: 1 }, panel: 1, h: "", s: "" },
 ];
+// DIV and CACHE contain the RTL measurements; the model is an estimate.
+// Background: Fatahalian and Houston, CACM 51(10), 2008; Lindholm et al., IEEE Micro 28(2), 2008;
+// MIT 6.004 L14, https://computationstructures.org/lectures/caches/caches.html.
+const fetchSpans = (run) => {
+  const out = [];
+  for (let i = 0; i < run.w.length;) {
+    if (run.w[i][0][0] !== 1) { i++; continue; }
+    let j = i + 1;
+    while (j < run.w.length && run.w[j][0][0] === 1 && run.w[j][0][1] === run.w[i][0][1]) j++;
+    out.push(j - i); i = j;
+  }
+  return out;
+};
+const beforeFetch = fetchSpans(DIV), afterFetch = fetchSpans(CACHE);
+const uncached = Math.min(...beforeFetch), hit = Math.min(...afterFetch), miss = Math.max(...afterFetch);
+const misses = afterFetch.filter((length) => length > hit).length;
+const fetchClocks = afterFetch.reduce((sum, length) => sum + length, 0);
+const cold = misses * (uncached - hit), overhead = misses * (miss - uncached);
+const other = CACHE.clocks - fetchClocks - (14784 - afterFetch.length * hit);
+const G4 = [
+  { h: "Why keep instructions on the chip?", s: "A block has up to four threads. Each block runs the same program; predict what happens when it can reuse instructions.", answer: "Faster: after the first fetch, later blocks can reuse cached instructions." },
+  { h: "Predict with a simple model", s: "A warp executes a block. This estimate counts instruction clocks and memory waits, then divides by the number of warps.", answer: "900 clocks: 100 more instruction issues × 9 clocks each, with one warp." },
+  { h: "Compare the RTL runs", s: "Only the instruction cache changes. A hit's cache response is one clock; the complete FETCH stage takes four clocks.", answer: `${fmt(DIV.clocks - CACHE.clocks)} fewer clocks; wrong pixels: ${DIV.wrong.length} without cache, ${CACHE.wrong.length} with cache.` },
+  { h: "Account for the prediction gap", s: `The cache run takes ${fmt(CACHE.clocks - 14784)} more clocks than the model predicts. The breakdown separates fetching from the other stages.`, answer: `${misses} × (${miss} − ${hit}) = ${fmt(misses * (miss - hit))} clocks saved if the cold misses were hits.` },
+];
+for (let fact = 0; fact < G4.length; fact++) STEPS.push({ ch: "Instruction cache", cam: dieView,
+  set: { open: 0, die: 0, dim: 0, r5: 0, t0: 0, rest: 0, parts: {}, run: 0, cmp: 0, tiny: 0, next: 0 },
+  ...G4[fact], g4fact: fact });
 STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the step's identity
-// The modules. A step belongs to exactly one, by its number above; titles and intros are the captain's to write.
+// The modules. A step belongs to exactly one, by its number above; titles and intros are drafts.
 const MODULES = [
   { id: "m0", title: "", intro: "", steps: [1, 30, 39] },
   { id: "g2", title: "", intro: "", steps: [31, 32, 33, 34, 35] },
-  { id: "g4", title: "", intro: "", steps: [25] },
+  { id: "g4", title: "Instruction cache", intro: "Predict and measure the cost of fetching instructions.", steps: [41, 42, 43, 44, 25] },
   { id: "g5", title: "", intro: "", steps: [26] },
   { id: "g6", title: "", intro: "", steps: [24, 36, 37, 38] },
   { id: "g7", title: "", intro: "", steps: [40] },
@@ -734,11 +771,64 @@ const move = (d) => {
   else if (p >= m.steps.length) { const k = MODULES.indexOf(m) + 1; if (k >= MODULES.length) return; m = MODULES[k]; p = 0; }
   open(m, p);
 };
+function drawG4(which) {
+  const el = $("g4facts");
+  el.classList.toggle("on", which !== undefined);
+  if (which === undefined) { el.replaceChildren(); return; }
+  const text = (x, y, value, size = 54, fill = "#f2f7f8") =>
+    `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" font-family="monospace">${value}</text>`;
+  const inputs = ["DIV=1; ICL=0 → ICL=32", "N=1,536; C=9; M=960; W=1", "DIV=1; ICL=0 and ICL=32", `${misses} misses: ${miss} clocks each; hits: ${hit} clocks each`];
+  const tasks = ["Predict faster or slower. Give one reason.", "If N increases by 100, how many clocks are added?", "How many clocks are saved? Compare wrong pixels.", "If the cache starts full, how many clocks would hits save?"];
+  const answers = ["faster / slower + reason", "a clock count", "clocks saved + wrong pixels", "a clock count"];
+  let body = text(50, 34, `${which + 1}. ${tasks[which]}`, 30) +
+    text(50, 76, `INPUT: ${inputs[which]}`, 27, "#9fb3b9") +
+    text(50, 115, `ANSWER WITH: ${answers[which]}`, 27, "#9fb3b9");
+  if (which === 0) {
+    body += text(80, 205, "DIV=1: per-thread program counters", 36) +
+      text(80, 270, "ICL=0: no instruction cache", 36) +
+      text(80, 335, "ICL=32: 32 instruction-cache lines", 36, "#4d7dff") +
+      text(80, 410, "ball: 255 pixels · one core · memory: 10 clocks", 32);
+  } else if (which === 1) {
+    body += text(80, 190, "clocks = (N × C + M) / W", 48) +
+      text(80, 255, "N: instruction issues across blocks   C: clocks / issue", 30) +
+      text(80, 300, "M: estimated data-memory wait clocks   W: warps", 30) +
+      text(80, 370, "(1,536 × 9 + 960) / 1 = 14,784 clocks", 42, "#4d7dff") +
+      text(80, 425, "N=1,536 issues · C=9 clocks (4 fetch + 5 other)", 28) +
+      text(80, 465, "M=960 estimated wait clocks · W=1 warp", 28);
+  } else if (which === 2) {
+    body += text(50, 170, "DIV=1: per-thread PCs · ICL: instruction-cache lines", 29) +
+      text(50, 215, "DIV=1, ICL=0", 36, "#9fb3b9") + text(830, 215, "DIV=1, ICL=32", 36, "#4d7dff") +
+      text(50, 270, `${fmt(DIV.clocks)} clocks`, 48) + text(830, 270, `${fmt(CACHE.clocks)} clocks`, 48) +
+      text(50, 315, `${DIV.wrong.length} / 255 wrong pixels`, 30) + text(830, 315, `${CACHE.wrong.length} / 255 wrong pixels`, 30) +
+      text(50, 355, "block 10 · starts at instruction 4 · blue: instruction FETCH · gray: other", 27);
+    for (const [run, x] of [[DIV, 50], [CACHE, 830]]) {
+      const rows = run.w.filter((ws) => ws[0][5] === 10);
+      const start = rows.findIndex((ws) => ws[0][1] === 4 && ws[0][0] === 1);
+      const slice = rows.slice(Math.max(0, start), Math.max(0, start) + 48);
+      body += slice.map((ws, i) => `<rect x="${x + i * 13}" y="375" width="11" height="38" fill="${ws[0][0] === 1 ? "#4d7dff" : "#53656c"}"/>`).join("");
+      body += text(x, 450, "1", 25) + text(x + 299, 450, "24", 25) + text(x + 600, 450, "48", 25) + text(x + 410, 468, "clock", 25);
+    }
+  } else {
+    body += text(50, 165, `gap: ${fmt(CACHE.clocks)} − 14,784 = ${fmt(CACHE.clocks - 14784)} clocks`, 36) +
+      text(50, 225, `FETCH: ${fmt(fetchClocks)} measured − (${fmt(afterFetch.length)} fetches × ${hit} hit clocks) = ${fmt(fetchClocks - afterFetch.length * hit)}`, 31, "#9fb3b9") +
+      text(50, 285, `cold misses: ${misses} × (${uncached} uncached − ${hit} hit) = ${cold} clocks`, 31, "#4d7dff") +
+      text(50, 345, `miss overhead: ${misses} × (${miss} miss − ${uncached} uncached) = ${overhead} clocks`, 31, "#9fb3b9") +
+      text(50, 405, `other stages: ${fmt(CACHE.clocks - fetchClocks)} measured − ${fmt(14784 - afterFetch.length * hit)} model = ${other} clocks`, 31) +
+      text(50, 460, `gap: ${fmt(CACHE.clocks - 14784)} = ${cold} + ${overhead} + ${other} clocks`, 33);
+  }
+  el.innerHTML = `<svg viewBox="0 0 1600 480" role="img" aria-label="Exercise ${which + 1}. ${tasks[which]} Input: ${inputs[which]}. Answer with: ${answers[which]}.">${body}</svg>`;
+}
 function words() {
   const s = STEPS[stepIdx];
   const CH = [...new Set(mod.steps.map((n) => STEPS[n - 1].ch))];
   $("chapter").innerHTML = `<small>${mod.id.toUpperCase()} · ${CH.indexOf(s.ch) + 1} of ${CH.length}</small>${s.ch}`;
   $("cap").querySelector(".h").textContent = s.h; $("cap").querySelector(".s").textContent = s.s;
+  drawG4(s.g4fact);
+  const answer = $("g4answer"), reveal = answer.querySelector("span");
+  answer.classList.toggle("on", s.g4fact !== undefined);
+  reveal.hidden = true; reveal.textContent = s.answer ?? "";
+  answer.querySelector("button").textContent = "Show answer";
+  answer.querySelector("button").setAttribute("aria-expanded", "false");
   $("cap").style.opacity = 1; $("chapter").style.opacity = 1;
   const runOn = STATES[stepIdx].run > 0.5;
   $("cap").style.bottom = runOn ? "132px" : "132px";
@@ -768,6 +858,7 @@ function go(i, instant = false) {
   const now = performance.now() / 1000;
   from = current(now);
   stepIdx = i; fromT = now; dur = instant ? 0.001 : (STEPS[i].dur ?? 0.7) * 0.75;
+  if (STEPS[i].g4fact !== undefined) setAuto(false);
   if (STEPS[i].race && !instant) { raceClock = 0; racing = i > 0 || auto; $("rp").textContent = "Pause"; }
   else racing = false;
   if (STEPS[i].playStep) { playClock = 1; playing = auto; $("pp").textContent = playing ? "Pause" : "Play"; }
@@ -809,8 +900,15 @@ function tick(dt, settled) {
   }
   fills.forEach((el, i) => { el.style.width = i < pos || lastInMod() ? "100%" : i > pos ? "0" : `${Math.min(1, held / HOLD[stepIdx]) * 100}%`; });
 }
+$("g4answer").querySelector("button").onclick = () => {
+  const reveal = $("g4answer").querySelector("span");
+  reveal.hidden = !reveal.hidden;
+  $("g4answer").querySelector("button").textContent = reveal.hidden ? "Show answer" : "Hide answer";
+  $("g4answer").querySelector("button").setAttribute("aria-expanded", String(!reveal.hidden));
+  setAuto(false);
+};
 $("pause").onclick = togglePlayer;
-const CONTROL = "button, input, a, #menu";
+const CONTROL = "button, input, a, #menu, #g4answer";
 const side = (e) => e.target.closest?.(CONTROL) ? "" : e.clientX < innerWidth / 2 ? "left" : "right";
 const showSide = (v) => { document.documentElement.classList.toggle("left", v === "left" && !first()); document.documentElement.classList.toggle("right", v === "right" && !last()); };
 addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") showSide(side(e)); });
@@ -861,7 +959,7 @@ if (asked) open(asked, Math.max(0, Math.min(asked.steps.length - 1, askedStep - 
 else if (Q.has("step")) openStep(askedStep - 1, true);
 else open(MODULES[0], 0, true);
 // Plays on its own, except from a link to one step or for someone who asked for less motion
-setAuto(!Q.has("step") && !reduced);
+setAuto(!Q.has("step") && !reduced && STEPS[stepIdx].g4fact === undefined);
 if (auto && STEPS[stepIdx].race) racing = true; else raceClock = TINY.clocks;   // opened paused: show how the race ended
 function frame() {
   const now = performance.now() / 1000, dt = Math.min(0.1, now - lastT);   // a hidden tab doesn't skip ahead

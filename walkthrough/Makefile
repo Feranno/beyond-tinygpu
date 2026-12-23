@@ -1,7 +1,7 @@
 # The walkthrough: page/ is the step-through, everything else makes its assets.
 #   make serve      open it at http://localhost:8804 (fetch fetches the five layout images first)
 #   make fetch      download the layout images from the hosted copy, instead of rendering them
-#   make run        re-record the ball on rtl/ (both designs) and rebuild run.json, run_tiny.json
+#   make run        re-record all five ball designs on rtl/ and rebuild their run files
 #   make layout     rebuild every layout asset from the GDS (needs BUILDS, see layout/common.py)
 PY ?= python3
 SITE = https://feranno.github.io/projects/beyond-tinygpu/step/assets

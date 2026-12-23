@@ -1,27 +1,42 @@
 # Records the ball, every clock, on one core of rtl/gpu.sv with memory at 10 clocks.
-#   make                 both designs: ball_tiny.json and ball_two_warps.json
-#   make DESIGN=tiny     tiny-gpu's design (every switch off)
-#   make DESIGN=two-warps   the two-warps build (two warps, instruction cache, divergence, fetch-ahead)
+#   make                    all five designs
+#   make DESIGN=tiny        tiny-gpu's design (every switch off)
+#   make DESIGN=divergence  per-thread PCs
+#   make DESIGN=cache       per-thread PCs and instruction cache
+#   make DESIGN=pipeline    per-thread PCs, cache and fetch-ahead
+#   make DESIGN=two-warps   two warps, cache, divergence and fetch-ahead
 SIM ?= icarus
 TOPLEVEL_LANG = verilog
 DESIGN ?= both
-RTL := $(abspath ../../rtl)
+RTL := ../../rtl
 TWO_WARPS ?= -Ptrace_top.WARPS=2 -Ptrace_top.ICL=$(ICL) -Ptrace_top.DIV=1 -Ptrace_top.PIPE=1
 ICL ?= 32
+DESIGNS := tiny divergence cache pipeline two-warps
 
 ifeq ($(DESIGN),both)
 all:
-	$(MAKE) DESIGN=tiny
-	$(MAKE) DESIGN=two-warps
+	$(foreach design,$(DESIGNS),$(MAKE) DESIGN=$(design) && ) true
 else
-VERILOG_SOURCES = $(RTL)/gpu_pkg.sv $(filter-out $(RTL)/gpu_pkg.sv,$(wildcard $(RTL)/*.sv)) $(CURDIR)/fixed_memory.sv $(CURDIR)/trace_top.sv
+VERILOG_SOURCES = $(RTL)/gpu_pkg.sv $(filter-out $(RTL)/gpu_pkg.sv,$(wildcard $(RTL)/*.sv)) fixed_memory.sv trace_top.sv
 COCOTB_TOPLEVEL     = trace_top
 COCOTB_TEST_MODULES = trace
 SIM_BUILD           = sim_build/$(DESIGN)
 COMPILE_ARGS += -g2012
+ifeq ($(filter $(DESIGN),$(DESIGNS)),)
+$(error Unknown DESIGN=$(DESIGN))
+endif
+ifeq ($(DESIGN),divergence)
+COMPILE_ARGS += -Ptrace_top.DIV=1
+endif
+ifeq ($(DESIGN),cache)
+COMPILE_ARGS += -Ptrace_top.DIV=1 -Ptrace_top.ICL=$(ICL)
+endif
+ifeq ($(DESIGN),pipeline)
+COMPILE_ARGS += -Ptrace_top.DIV=1 -Ptrace_top.ICL=$(ICL) -Ptrace_top.PIPE=1
+endif
 ifeq ($(DESIGN),two-warps)
 COMPILE_ARGS += $(TWO_WARPS)
 endif
-export DESIGN
+export DESIGN ICL TWO_WARPS
 include $(shell cocotb-config --makefiles)/Makefile.sim
 endif
