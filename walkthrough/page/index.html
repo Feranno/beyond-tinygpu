@@ -15,7 +15,7 @@
 
   Modules. The 40 steps are grouped into modules (MODULES in the script); each step is unchanged and sits in
   exactly one. ?module=<id> opens a module, ?module=<id>&step=k its k-th step, and ?step=N alone still opens
-  today's step N, numbered as before the grouping. Module titles and intros are left empty on purpose.
+  today's step N, numbered as before the grouping. Module titles and intros are drafted for editing.
   Planned map; a module with no steps yet is not listed in MODULES, so the page hides it:
     m0  The whole system
     GPU design track, read first:
@@ -494,21 +494,37 @@ const STEPS = [
 // DIV and CACHE contain the RTL measurements; the model is an estimate.
 // Background: Fatahalian and Houston, CACM 51(10), 2008; Lindholm et al., IEEE Micro 28(2), 2008;
 // MIT 6.004 L14, https://computationstructures.org/lectures/caches/caches.html.
+const fetchSpans = (run) => {
+  const out = [];
+  for (let i = 0; i < run.w.length;) {
+    if (run.w[i][0][0] !== 1) { i++; continue; }
+    let j = i + 1;
+    while (j < run.w.length && run.w[j][0][0] === 1 && run.w[j][0][1] === run.w[i][0][1]) j++;
+    out.push(j - i); i = j;
+  }
+  return out;
+};
+const beforeFetch = fetchSpans(DIV), afterFetch = fetchSpans(CACHE);
+const uncached = Math.min(...beforeFetch), hit = Math.min(...afterFetch), miss = Math.max(...afterFetch);
+const misses = afterFetch.filter((length) => length > hit).length;
+const fetchClocks = afterFetch.reduce((sum, length) => sum + length, 0);
+const cold = misses * (uncached - hit), overhead = misses * (miss - uncached);
+const other = CACHE.clocks - fetchClocks - (14784 - afterFetch.length * hit);
 const G4 = [
   { h: "Why keep instructions on the chip?", s: "A block has up to four threads. Each block runs the same program; predict what happens when it can reuse instructions.", answer: "Faster: after the first fetch, later blocks can reuse cached instructions." },
   { h: "Predict with a simple model", s: "A warp executes a block. This estimate counts instruction clocks and memory waits, then divides by the number of warps.", answer: "900 clocks: 100 more instruction issues × 9 clocks each, with one warp." },
-  { h: "Compare the RTL runs", s: "Only the instruction cache changes. A hit's cache response is one clock; the complete FETCH stage takes four clocks.", answer: "16,571 fewer clocks; both runs have zero wrong pixels." },
-  { h: "Account for the prediction gap", s: "The cache run takes 454 more clocks than the model predicts. Cold fetches and additional fetch overhead explain 325; other stages account for 129.", answer: "325 clocks in FETCH and 129 in other stages; 325 + 129 = 454." },
+  { h: "Compare the RTL runs", s: "Only the instruction cache changes. A hit's cache response is one clock; the complete FETCH stage takes four clocks.", answer: `${fmt(DIV.clocks - CACHE.clocks)} fewer clocks; wrong pixels: ${DIV.wrong.length} without cache, ${CACHE.wrong.length} with cache.` },
+  { h: "Account for the prediction gap", s: `The cache run takes ${fmt(CACHE.clocks - 14784)} more clocks than the model predicts. The breakdown separates fetching from the other stages.`, answer: `${misses} × (${miss} − ${hit}) = ${fmt(misses * (miss - hit))} clocks saved if the cold misses were hits.` },
 ];
 for (let fact = 0; fact < G4.length; fact++) STEPS.push({ ch: "Instruction cache", cam: dieView,
   set: { open: 0, die: 0, dim: 0, r5: 0, t0: 0, rest: 0, parts: {}, run: 0, cmp: 0, tiny: 0, next: 0 },
   ...G4[fact], g4fact: fact });
 STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the step's identity
-// The modules. A step belongs to exactly one, by its number above; titles and intros are the captain's to write.
+// The modules. A step belongs to exactly one, by its number above; titles and intros are drafts.
 const MODULES = [
   { id: "m0", title: "", intro: "", steps: [1, 30, 39] },
   { id: "g2", title: "", intro: "", steps: [31, 32, 33, 34, 35] },
-  { id: "g4", title: "", intro: "", steps: [41, 42, 43, 44, 25] },
+  { id: "g4", title: "Instruction cache", intro: "Predict and measure the cost of fetching instructions.", steps: [41, 42, 43, 44, 25] },
   { id: "g5", title: "", intro: "", steps: [26] },
   { id: "g6", title: "", intro: "", steps: [24, 36, 37, 38] },
   { id: "g7", title: "", intro: "", steps: [40] },
@@ -761,12 +777,12 @@ function drawG4(which) {
   if (which === undefined) { el.replaceChildren(); return; }
   const text = (x, y, value, size = 54, fill = "#f2f7f8") =>
     `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" font-family="monospace">${value}</text>`;
-  const inputs = ["DIV=1; ICL=0 → ICL=32", "N=1,536; C=9; M=960; W=1", "DIV=1; ICL=0 and ICL=32", "prediction=14,784; measurement=15,238"];
-  const tasks = ["Predict faster or slower. Give one reason.", "If N increases by 100, how many clocks are added?", "How many clocks are saved? Compare wrong pixels.", "How much of the gap is FETCH versus other stages?"];
-  const answers = ["faster / slower + reason", "a clock count", "clocks saved + wrong pixels", "two clock counts"];
+  const inputs = ["DIV=1; ICL=0 → ICL=32", "N=1,536; C=9; M=960; W=1", "DIV=1; ICL=0 and ICL=32", `${misses} misses: ${miss} clocks each; hits: ${hit} clocks each`];
+  const tasks = ["Predict faster or slower. Give one reason.", "If N increases by 100, how many clocks are added?", "How many clocks are saved? Compare wrong pixels.", "If the cache starts full, how many clocks would hits save?"];
+  const answers = ["faster / slower + reason", "a clock count", "clocks saved + wrong pixels", "a clock count"];
   let body = text(50, 34, `${which + 1}. ${tasks[which]}`, 30) +
     text(50, 76, `INPUT: ${inputs[which]}`, 27, "#9fb3b9") +
-    text(50, 115, `ANSWER: ${answers[which]}`, 27, "#9fb3b9");
+    text(50, 115, `ANSWER WITH: ${answers[which]}`, 27, "#9fb3b9");
   if (which === 0) {
     body += text(80, 205, "DIV=1: per-thread program counters", 36) +
       text(80, 270, "ICL=0: no instruction cache", 36) +
@@ -790,33 +806,17 @@ function drawG4(which) {
       const start = rows.findIndex((ws) => ws[0][1] === 4 && ws[0][0] === 1);
       const slice = rows.slice(Math.max(0, start), Math.max(0, start) + 48);
       body += slice.map((ws, i) => `<rect x="${x + i * 13}" y="375" width="11" height="38" fill="${ws[0][0] === 1 ? "#4d7dff" : "#53656c"}"/>`).join("");
-      body += text(x, 455, "1", 25) + text(x + 299, 455, "24", 25) + text(x + 600, 455, "48", 25) + text(x + 410, 480, "clock", 25);
+      body += text(x, 450, "1", 25) + text(x + 299, 450, "24", 25) + text(x + 600, 450, "48", 25) + text(x + 410, 468, "clock", 25);
     }
   } else {
-    const spans = (run) => {
-      const out = [];
-      for (let i = 0; i < run.w.length;) {
-        if (run.w[i][0][0] !== 1) { i++; continue; }
-        let j = i + 1;
-        while (j < run.w.length && run.w[j][0][0] === 1 && run.w[j][0][1] === run.w[i][0][1]) j++;
-        out.push(j - i); i = j;
-      }
-      return out;
-    };
-    const before = spans(DIV), after = spans(CACHE);
-    const uncached = Math.min(...before), hit = Math.min(...after), miss = Math.max(...after);
-    const misses = after.filter((length) => length > hit).length;
-    const fetch = after.reduce((sum, length) => sum + length, 0);
-    const cold = misses * (uncached - hit), overhead = misses * (miss - uncached);
-    const other = CACHE.clocks - fetch - (14784 - after.length * hit);
-    body += text(50, 180, `gap: ${fmt(CACHE.clocks)} − 14,784 = ${fmt(CACHE.clocks - 14784)} clocks`, 36) +
-      text(50, 240, `FETCH: ${fmt(fetch)} measured − (${fmt(after.length)} fetches × ${hit} hit clocks) = ${fmt(fetch - after.length * hit)}`, 31, "#9fb3b9") +
-      text(50, 300, `cold misses: ${misses} × (${uncached} uncached − ${hit} hit) = ${cold} clocks`, 31, "#4d7dff") +
-      text(50, 360, `miss overhead: ${misses} × (${miss} miss − ${uncached} uncached) = ${overhead} clocks`, 31, "#9fb3b9") +
-      text(50, 420, `other stages: ${fmt(CACHE.clocks - fetch)} measured − ${fmt(14784 - after.length * hit)} model = ${other} clocks`, 31) +
-      text(50, 475, `gap: ${fmt(CACHE.clocks - 14784)} = ${cold} + ${overhead} + ${other} clocks`, 33);
+    body += text(50, 165, `gap: ${fmt(CACHE.clocks)} − 14,784 = ${fmt(CACHE.clocks - 14784)} clocks`, 36) +
+      text(50, 225, `FETCH: ${fmt(fetchClocks)} measured − (${fmt(afterFetch.length)} fetches × ${hit} hit clocks) = ${fmt(fetchClocks - afterFetch.length * hit)}`, 31, "#9fb3b9") +
+      text(50, 285, `cold misses: ${misses} × (${uncached} uncached − ${hit} hit) = ${cold} clocks`, 31, "#4d7dff") +
+      text(50, 345, `miss overhead: ${misses} × (${miss} miss − ${uncached} uncached) = ${overhead} clocks`, 31, "#9fb3b9") +
+      text(50, 405, `other stages: ${fmt(CACHE.clocks - fetchClocks)} measured − ${fmt(14784 - afterFetch.length * hit)} model = ${other} clocks`, 31) +
+      text(50, 460, `gap: ${fmt(CACHE.clocks - 14784)} = ${cold} + ${overhead} + ${other} clocks`, 33);
   }
-  el.innerHTML = `<svg viewBox="0 0 1600 480" role="img">${body}</svg>`;
+  el.innerHTML = `<svg viewBox="0 0 1600 480" role="img" aria-label="Exercise ${which + 1}. ${tasks[which]} Input: ${inputs[which]}. Answer with: ${answers[which]}.">${body}</svg>`;
 }
 function words() {
   const s = STEPS[stepIdx];
