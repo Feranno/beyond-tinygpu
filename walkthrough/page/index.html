@@ -10,8 +10,8 @@
   - assets/die-*.jpg, hires*.jpg: the layouts' real shapes in chosen colours (layout/render.py)
   - assets/section.json: real polygons of a 16 x 9 um window, cut through one NMOS transistor (layout/section.py)
   - assets/part-*.png, parts.json: every placed cell sorted by the part it drives (layout/map.py, layout/parts.py)
-  - assets/run.json, run_tiny.json: every clock of the ball on rtl/, one core, memory answering in 10 clocks
-    (trace/, then prep_run.py)
+  - assets/run.json, run_tiny.json, run_divergence.json, run_cache.json, run_pipeline.json: every clock of the ball on
+    rtl/, one core, memory answering in 10 clocks (trace/, then prep_run.py)
 
   Modules. The 40 steps are grouped into modules (MODULES in the script); each step is unchanged and sits in
   exactly one. ?module=<id> opens a module, ?module=<id>&step=k its k-th step, and ?step=N alone still opens
@@ -268,7 +268,7 @@ const $ = (id) => document.getElementById(id);
 const fitFrame = () => { const s = Math.min(innerWidth / FW, innerHeight / FH); $("frame").style.transform = `scale(${s}) translate(-50%, -50%)`; };
 fitFrame(); addEventListener("resize", fitFrame);
 const J = async (u) => (await fetch(u)).json();
-const [SEC, REGS, PARTS, HI, HI2, RUN, PBOX, TINY, DIV, CACHE] = await Promise.all(["section", "regs", "parts", "hires", "hires2", "run", "partbox", "run_tiny", "run_divergence", "run_cache"].map((n) => J(`assets/${n}.json`)));
+const [SEC, REGS, PARTS, HI, HI2, RUN, PBOX, TINY, DIV, CACHE, PIPE] = await Promise.all(["section", "regs", "parts", "hires", "hires2", "run", "partbox", "run_tiny", "run_divergence", "run_cache", "run_pipeline"].map((n) => J(`assets/${n}.json`)));
 const W = 1378.16, H = 225.76;
 const [wx0, wy0, wx1, wy1] = SEC.window, WW = wx1 - wx0, WH = wy1 - wy0, YC = SEC.ycut;
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
@@ -928,6 +928,104 @@ const G3 = [
       } } },
 ];
 addExercises("Divergence", G3);
+
+// G5 takes M0's model as given and asks what fetching the next instruction early (PIPELINE=1) buys and where it
+// stops paying. Everything comes from CACHE (per-thread PCs and the instruction cache) and PIPE (the same plus
+// fetch-ahead), both on rtl/ with one warp and memory answering in 10 clocks. From the REQUEST clock of an
+// instruction the warp asks for pc + 1; if the word is back by UPDATE, the next DECODE follows at once.
+// Background: the same two limits bound any latency hiding, Hennessy and Patterson, Computer Architecture, ch. 3.
+const issueLog = (run) => {
+  const fetchLen = new Map(), log = new Map();
+  run.w.forEach(([[st, pc, , , , b]], i) => {
+    if (st === S_FETCH) fetchLen.set(b + ":" + pc, (fetchLen.get(b + ":" + pc) ?? 0) + 1);   // each block runs a pc once: the ball has no loop
+    if (st === S_DECODE) { if (!log.has(b)) log.set(b, []); log.get(b).push({ b, pc, at: i }); }
+  });
+  log.forEach((l) => l.forEach((e, k) => {
+    e.fetch = fetchLen.get(e.b + ":" + e.pc) ?? 0;                                // FETCH clocks this issue waited
+    e.cost = k ? e.at - l[k - 1].at : 0;                                          // clocks since the block's previous DECODE
+    e.kind = k === 0 ? "start" : e.pc === l[k - 1].pc + 1 ? "seq" : "target";     // the first issue, the next line, or a taken branch's target
+    e.after = k ? l[k - 1].pc : -1;
+  }));
+  return [...log.values()].flat();
+};
+const issC = issueLog(CACHE), issP = issueLog(PIPE);
+if (issC.length !== issP.length || issC.some((e, i) => e.b !== issP[i].b || e.pc !== issP[i].pc)) throw new Error("the cache and fetch-ahead runs issue different instructions");
+const pairs = issC.map((c, i) => ({ c, p: issP[i] }));
+const sumOf = (a, f) => a.reduce((t, x) => t + f(x), 0);
+const modeOf = (a) => { const n = new Map(); a.forEach((v) => n.set(v, (n.get(v) ?? 0) + 1)); return [...n.entries()].sort((x, y) => y[1] - x[1])[0][0]; };
+const seqP = pairs.filter(({ c }) => c.kind === "seq"), targetP = pairs.filter(({ c }) => c.kind === "target"), startP = pairs.filter(({ c }) => c.kind === "start");
+const ordinary = seqP.filter(({ c }) => c.fetch === hit && c.after !== STR_AT);
+const coldSeq = seqP.filter(({ c, p }) => c.fetch === miss && p.fetch > 0 && c.after !== STR_AT);   // misses the window only partly covers
+const afterStr = pairs.filter(({ c }) => c.after === STR_AT);
+const costHit = [modeOf(ordinary.map(({ c }) => c.cost)), modeOf(ordinary.map(({ p }) => p.cost))];
+const costCold = [modeOf(coldSeq.map(({ c }) => c.cost)), modeOf(coldSeq.map(({ p }) => p.cost))];
+const costStr = [modeOf(afterStr.map(({ c }) => c.cost)), modeOf(afterStr.map(({ p }) => p.cost))];
+const COVER = AFTER_FETCH.length - 1;                                             // REQUEST, WAIT, EXECUTE, UPDATE: the clocks after the guess is sent
+const storeWaitP = PIPE.w.filter(([[st, pc]]) => st === S_WAIT && pc === STR_AT).length / blocks;
+const COVER_STR = COVER + storeWaitP - 1;                                         // the store's WAIT lasts storeWaitP clocks instead of one
+const fetchC = CACHE.w.filter(([[st]]) => st === S_FETCH).length, fetchP = PIPE.w.filter(([[st]]) => st === S_FETCH).length;
+const savedAll = CACHE.clocks - PIPE.clocks;
+const guesses = seqP.length + targetP.length, wrongN = targetP.length;
+const gainRight = sumOf(seqP, ({ c, p }) => c.fetch - p.fetch), costWrong = sumOf(targetP, ({ c, p }) => p.fetch - c.fetch);
+const wrongHit = targetP.filter(({ c }) => c.fetch === hit), costWrongHit = modeOf(wrongHit.map(({ c, p }) => p.fetch - c.fetch));
+const rightSave = hit - modeOf(ordinary.map(({ p }) => p.fetch));                 // a right guess on a hit saves the whole fetch
+const needRight = costWrongHit / (rightSave + costWrongHit);                      // break-even share of right guesses
+const linePipe = (N0 * 0 + issP.length) * AFTER_FETCH.length + storeWait;         // M0's line with the fetch fully hidden: C is the five stages
+const gapPipe = PIPE.clocks - linePipe, exposedBy = (list) => sumOf(list, ({ p }) => p.fetch);
+const rowsOf = (run, b) => run.w.map((ws) => ws[0]).filter((r) => r[5] === b);
+const issueSpan = (rows, from, to) => rows.slice(rows.findIndex((r) => r[0] === S_DECODE && r[1] === from), rows.findIndex((r) => r[0] === S_DECODE && r[1] === to));
+const pfRow = (rows, x, y, w, h) => rows.map(([, , , pf], i) => {
+  const cw = w / rows.length;
+  return pf ? `<rect x="${(x + i * cw).toFixed(1)}" y="${y}" width="${(cw - 2).toFixed(1)}" height="${h}" fill="${pf === 1 ? PCOL.fetch : "#9fb3b9"}"/>` : "";
+}).join("");
+const pfKey = (y) => swatch(50, y, PCOL.fetch, "asking for the next line", 21) + swatch(420, y, "#9fb3b9", "holding the next line's word", 21);
+const BLK5 = ordinary[0].c.b, TAKEN = wrongHit[0].c.b;
+const G5 = [
+  { h: "How much of a fetch can hide?", s: `With PIPELINE=1 the warp asks for line + 1 as it leaves REQUEST. REQUEST, WAIT, EXECUTE and UPDATE then take ${COVER} clocks: the fetch can finish under them, so its clocks stop adding to the issue.`,
+    answer: `${costHit[0]} → ${costHit[1]} clocks: all ${hit} fetch clocks hide under the ${COVER} that follow, so each issue saves ${hit}.`,
+    ex: { task: "On a cache hit, how long is one instruction with fetch-ahead?", input: `without it: FETCH ${hit} + ${AFTER_FETCH.length} stages; a fetch can run during the next ${COVER} stages`, form: "clocks per instruction + clocks saved per instruction",
+      figure: () => {
+        const cw = 24, a = issueSpan(rowsOf(CACHE, BLK5), 4, 6), b = issueSpan(rowsOf(PIPE, BLK5), 4, 6);
+        let t = text(50, 164, `block ${BLK5}, lines 5 and 6 · cache only: ${a.length} clocks`, 21, "#9fb3b9") + strip(a, 50, 176, a.length * cw, 40);
+        t += text(50, 274, `block ${BLK5}, lines 5 and 6 · with fetch-ahead: ? clocks`, 21, "#4d7dff") + strip(b, 50, 286, b.length * cw, 40) + pfRow(b, 50, 332, b.length * cw, 12);
+        return t + stageKey(400) + pfKey(436);
+      } } },
+  { h: "What caps the saving?", s: `Fetch-ahead can save no more than the shorter of two times: the fetch, and the clocks it has to hide under. The ball's store waits ${storeWaitP} clocks for data memory, and the cache missed ${misses} times.`,
+    answer: `After the store: saves ${costStr[0] - costStr[1]}, the fetch caps it. Cold miss: saves ${costCold[0] - costCold[1]} of ${miss}, the cover caps it.`,
+    ex: { task: "How many clocks does fetch-ahead save in each case, and what caps it?", input: `fetch ${hit} on a hit, ${miss} on a miss; cover ${COVER} after most instructions, ${COVER_STR} after the store`, form: "two clock counts + 'fetch' or 'cover' for each",
+      figure: () => {
+        const u = 26, rows = [["after most instructions (hit)", hit, COVER], [`the instruction after the store (hit)`, hit, COVER_STR], ["a cold miss", miss, COVER]];
+        let t = text(50, 168, "clocks the fetch needs (blue) and clocks it can hide under (gray)", 21, "#9fb3b9");
+        rows.forEach(([name, f, cv], k) => {
+          const y = 200 + k * 86;
+          t += text(50, y + 22, name, 22) + `<rect x="560" y="${y}" width="${f * u}" height="24" fill="#4d7dff"/>` + text(566 + f * u, y + 20, f, 20) +
+            `<rect x="560" y="${y + 30}" width="${cv * u}" height="24" fill="#53656c"/>` + text(566 + cv * u, y + 50, cv, 20) + text(1180, y + 36, "saved: ?   capped by: ?", 24, "#4d7dff");
+        });
+        return t + text(50, 466, "saved ≤ the shorter bar · the store's cover is REQUEST + WAIT + EXECUTE + UPDATE", 20, "#c9d6da");
+      } } },
+  { h: "What does a wrong guess cost?", s: `Fetch-ahead always asks for line + 1. At BRzp the next line is ${DONE_AT + 1}, not ${BR_AT + 2}, in ${wrongN} of the ${fmt(guesses)} guesses. The warp drops the word it fetched and fetches again.`,
+    answer: `1 in ${Math.round(1 / needRight)} (${(needRight * 100).toFixed(0)}%): ${rightSave} × right = ${costWrongHit} × wrong. Here ${fmt(guesses - wrongN)} of ${fmt(guesses)} are right.`,
+    ex: { task: "What share of guesses must be right for fetch-ahead to pay?", input: `a right guess saves the hit's ${hit} clocks; a wrong one wastes one more clock on a hit`, form: "a share (a fraction or a percentage)",
+      figure: () => {
+        const cw = 24, a = issueSpan(rowsOf(CACHE, TAKEN), BR_AT, DONE_AT), b = issueSpan(rowsOf(PIPE, TAKEN), BR_AT, DONE_AT);
+        let t = text(50, 164, `block ${TAKEN}: BRzp, line ${BR_AT + 1}, jumps to line ${DONE_AT + 1} · cache only: ${a.length} clocks`, 21, "#9fb3b9") + strip(a, 50, 176, a.length * cw, 40);
+        t += text(50, 274, `with fetch-ahead: ${b.length} clocks · it fetched line ${BR_AT + 2}, which was never run`, 21, "#4d7dff") + strip(b, 50, 286, b.length * cw, 40) + pfRow(b, 50, 332, b.length * cw, 12);
+        t += text(50, 396, `${fmt(guesses - wrongN)} of ${fmt(guesses)} guesses were right and saved ${fmt(gainRight)} clocks; the ${wrongN} wrong ones cost ${costWrong}`, 24) + text(50, 436, "right guess saves: " + rightSave + " · wrong guess costs: " + costWrongHit + " · share needed: ?", 24, "#4d7dff");
+        return t;
+      } } },
+  { h: "What is left to hide?", s: `If fetch-ahead hid every fetch, M0's line would use C = ${AFTER_FETCH.length}. The run took more, and what the line misses is the fetches it could not hide.`,
+    answer: `${fmt(fetchP)} = ${exposedBy(startP)} block starts + ${exposedBy(coldSeq)} cold misses + ${exposedBy(targetP)} wrong guesses; the other ${fmt(gapPipe - fetchP)} is M0's gap, ${fmt(gap0)}.`,
+    ex: { task: "Which fetches stay exposed, and how many clocks does each kind cost?", input: `line with C = ${AFTER_FETCH.length}: ${fmt(linePipe)}; measured ${fmt(PIPE.clocks)}; ${fmt(fetchP)} FETCH clocks remain`, form: "three kinds of fetch + their clocks, adding up to the FETCH clocks",
+      figure: () => {
+        const rows = rowsOf(PIPE, TAKEN).filter((r) => r[0] !== S_IDLE), cw = 1500 / rows.length;
+        let t = text(50, 164, `block ${TAKEN} with fetch-ahead, one cell per clock · blue: FETCH, the clocks nothing hid`, 21, "#9fb3b9") + strip(rows, 50, 176, 1500, 46);
+        t += text(50, 270, `line: ${fmt(linePipe)}   measured: ${fmt(PIPE.clocks)}   gap: ${fmt(gapPipe)} = ${fmt(fetchP)} FETCH + ${fmt(gapPipe - fetchP)} other`, 26);
+        t += text(50, 340, `${fmt(fetchP)} FETCH clocks in the run = ? + ? + ?, one term for each kind of fetch that stayed exposed`, 24, "#4d7dff");
+        t += text(50, 392, `this block shows two kinds, in the blue runs; the third occurs in block 0, where the cache is still empty`, 21, "#9fb3b9");
+        return t;
+      } } },
+];
+addExercises("Fetch-ahead", G5);
 STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the step's identity
 // The modules. A step belongs to exactly one, by its number above; titles and intros are drafts.
 const MODULES = [
@@ -936,7 +1034,7 @@ const MODULES = [
   { id: "g2", title: "Where the clocks go", intro: `One instruction on the two-warps build, then tiny-gpu's design: why a fetch takes ${fetch0} clocks and where ${fmt(TINY.clocks)} go.`, steps: [31, 32, 33, 34, 35, 53, 54, 55, 56] },
   { id: "g3", title: "Divergence", intro: `When threads in one block take different branches: who leaves, who waits masked off, and what ${TINY.wrong.length} wrong pixels cost to fix.`, steps: [57, 58, 59, 60] },
   { id: "g4", title: "Instruction cache", intro: "Predict and measure the cost of fetching instructions.", steps: [41, 42, 43, 44, 25] },
-  { id: "g5", title: "", intro: "", steps: [26] },
+  { id: "g5", title: "Fetch-ahead", intro: `Fetch the next instruction while this one runs: what it hides, what caps the saving, and what a wrong guess costs.`, steps: [61, 62, 63, 64, 26] },
   { id: "g6", title: "", intro: "", steps: [24, 36, 37, 38] },
   { id: "g7", title: "", intro: "", steps: [40] },
   { id: "r4", title: "", intro: "", steps: [19, 20, 21, 22, 23] },
