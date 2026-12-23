@@ -1,5 +1,6 @@
 """Records every clock of the ball on one design: each warp's stage, program counter, active threads,
-fetch-ahead, and block. Run with `make` in this folder, then run ../prep_run.py."""
+fetch-ahead, and block, and which warp program memory is reading an instruction for. Run with `make`
+in this folder, then run ../prep_run.py."""
 import json
 import os
 import sys
@@ -40,6 +41,15 @@ def warps(dut):
     return out
 
 
+def reading(dut):
+    """For each warp, 1 when program memory is reading an instruction for it this clock."""
+    if not val(dut.pv):
+        return [0] * WARPS
+    # The instruction cache serves one miss at a time and keeps its owner until memory answers.
+    owner = val(dut.gpu_inst.cores[0].u.core_inst.icache_inst.arbiter.owner) if WARPS > 1 else 0
+    return [int(w == owner) for w in range(WARPS)]
+
+
 @cocotb.test()
 async def ball(dut):
     program = assemble((ROOT / "kernels" / "ball.asm").read_text())
@@ -57,20 +67,21 @@ async def ball(dut):
     await FallingEdge(dut.clk)
     dut.dcr_write_enable.value = 0
     dut.start.value = 1
-    rows = []
+    rows, prog = [], []
     while True:
         await RisingEdge(dut.clk)
         await ReadOnly()
         c = val(dut.cycles)
         if c and (not rows or rows[-1][0] != c):
             rows.append([c, warps(dut)])
+            prog.append(reading(dut))
         if val(dut.done):
             break
     await FallingEdge(dut.clk)
     out = [val(dut.mem.dmem[i], -1) for i in range(256)]
     clocks = val(dut.cycles)
     OUT.write_text(json.dumps({"design": "tiny-gpu" if TINY else DESIGN, "clocks": clocks, "program": program,
-                               "out": out, "want": want, "trace": rows}))
+                               "out": out, "want": want, "trace": rows, "prog": prog}))
     wrong = sum(o != w for o, w in zip(out[:255], want[:255]))
     dut._log.info(f"ball on {DESIGN}: {clocks:,} clocks, {wrong} wrong pixels")
     # These counts apply to the reference builds with 32 cache lines.
@@ -79,3 +90,12 @@ async def ball(dut):
     default_two = "-Ptrace_top.WARPS=2 -Ptrace_top.ICL=32 -Ptrace_top.DIV=1 -Ptrace_top.PIPE=1"
     if os.environ.get("ICL", "32") == "32" and (DESIGN != "two-warps" or os.environ.get("TWO_WARPS", default_two) == default_two):
         assert (clocks, wrong) == expected[DESIGN]
+        # prep_run.py marks a fetch as a cache miss from these reads, so check them against what each
+        # build must do. Without a cache every FETCH reads program memory once; with 32 lines the
+        # ball's 25 instructions all fit, so each is read once. A read is credited only to a warp
+        # waiting on an instruction: in FETCH, or with a fetch-ahead out.
+        fetches = sum(ws[w][0] == 1 and (k == 0 or rows[k - 1][1][w][0] != 1)
+                      for k, (_, ws) in enumerate(rows) for w in range(WARPS))
+        reads = sum(any(p) and (k == 0 or not any(prog[k - 1])) for k, p in enumerate(prog))
+        assert reads == (fetches if DESIGN in ("tiny", "divergence") else len(program))
+        assert all(ws[w][0] == 1 or ws[w][3] == 1 for (_, ws), p in zip(rows, prog) for w in range(WARPS) if p[w])

@@ -3,7 +3,8 @@
   python3 walkthrough/prep_run.py
 
 Per clock: each warp's [stage, pc, active lanes, fetch-ahead state, fetch-ahead pc, block]. Derived:
-  miss   run.json only: a length-based fetch indicator for the existing two-warp visualisation
+  miss   run.json only: 1 on every clock of a FETCH during which program memory read an instruction for that
+         warp (a cache miss, or a fetch-ahead still out at memory), 0 on a FETCH the cache answered
   done   the clock each pixel was stored: its warp left WAIT on the STR (pc 23)
   alu    running count of lane-clocks the ALUs spent on math (CMP ADD SUB MUL DIV in EXECUTE)"""
 import json
@@ -46,7 +47,7 @@ def extended(design, warps):
     result = {"src": source(), "clocks": d["clocks"], "w": [ws for _, ws in tr],
               "done": stored(tr, True), "alu": alu_count(tr, d["program"]), "pix": d["out"]}
     if warps == 2:
-        miss = [[0] * warps for _ in tr]
+        prog, miss = d["prog"], [[0] * warps for _ in tr]
         for w in range(warps):
             i = 0
             while i < n:
@@ -54,8 +55,9 @@ def extended(design, warps):
                     j = i
                     while j < n and tr[j][1][w][0] == 1 and tr[j][1][w][1] == tr[i][1][w][1]:
                         j += 1
+                    read = int(any(prog[k][w] for k in range(i, j)))
                     for k in range(i, j):
-                        miss[k][w] = 1 if j - i >= 3 else 0
+                        miss[k][w] = read
                     i = j
                 else:
                     i += 1
