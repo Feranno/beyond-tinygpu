@@ -1009,8 +1009,8 @@ const G5 = [
       figure: () => {
         const cw = 24, a = issueSpan(rowsOf(CACHE, TAKEN), BR_AT, DONE_AT), b = issueSpan(rowsOf(PIPE, TAKEN), BR_AT, DONE_AT);
         let t = text(50, 164, `block ${TAKEN}: BRzp, line ${BR_AT + 1}, jumps to line ${DONE_AT + 1} · cache only: ${a.length} clocks`, 21, "#9fb3b9") + strip(a, 50, 176, a.length * cw, 40);
-        t += text(50, 274, `with fetch-ahead: ${b.length} clocks · it fetched line ${BR_AT + 2}, which was never run`, 21, "#4d7dff") + strip(b, 50, 286, b.length * cw, 40) + pfRow(b, 50, 332, b.length * cw, 12);
-        t += text(50, 396, `${fmt(guesses - wrongN)} of ${fmt(guesses)} guesses were right and saved ${fmt(gainRight)} clocks; the ${wrongN} wrong ones cost ${costWrong}`, 24) + text(50, 436, "right guess saves: " + rightSave + " · wrong guess costs: " + costWrongHit + " · share needed: ?", 24, "#4d7dff");
+        t += text(50, 274, `with fetch-ahead: ${b.length} clocks · it fetched line ${BR_AT + 2}, which was never run`, 21, "#4d7dff") + strip(b, 50, 286, b.length * cw, 40) + pfRow(b, 50, 332, b.length * cw, 12) + pfKey(366);
+        t += text(50, 414, `${fmt(guesses - wrongN)} of ${fmt(guesses)} guesses were right and saved ${fmt(gainRight)} clocks; the ${wrongN} wrong ones cost ${costWrong}`, 24) + text(50, 454, "right guess saves: " + rightSave + " · wrong guess costs: " + costWrongHit + " · share needed: ?", 24, "#4d7dff");
         return t;
       } } },
   { h: "What is left to hide?", s: `If fetch-ahead hid every fetch, M0's line would use C = ${AFTER_FETCH.length}. The run took more: most of the gap is fetches nothing hid, the rest is the hand-off between blocks that M0 measured.`,
@@ -1021,8 +1021,9 @@ const G5 = [
         let t = text(50, 164, `block ${TAKEN} with fetch-ahead, one cell per clock · blue: FETCH, the clocks nothing hid`, 21, "#9fb3b9") + strip(rows, 50, 176, 1500, 46);
         t += text(50, 270, `line: ${fmt(linePipe)}   measured: ${fmt(PIPE.clocks)}   gap: ${fmt(gapPipe)} = ${fmt(fetchP)} FETCH + ${fmt(gapPipe - fetchP)} other`, 26);
         t += text(50, 340, `${fmt(fetchP)} FETCH clocks in the run = ? + ? + ?, one term for each kind of fetch that stayed exposed`, 24, "#4d7dff");
-        t += text(50, 392, `this block shows two kinds in its blue runs: ${startP.length} block starts, ${wrongN} taken branches in all, and the third kind has ${coldSeq.length} fetches`, 21, "#9fb3b9");
-        t += text(50, 424, `the cache is still empty in blocks ${list(coldBlocks)}: block ${coldBlocks[0]}'s first fetch took ${coldStart} clocks, its taken branch ${coldTarget}, and a hit's FETCH is ${hit}`, 21, "#9fb3b9");
+        t += text(50, 392, `this block shows two kinds in its blue runs: ${startP.length} block starts, ${wrongN} taken branches in all`, 21, "#9fb3b9");
+        t += text(50, 424, `the third kind: ${coldSeq.length} fetches of lines fetched for the first time, in blocks ${list(coldBlocks)}`, 21, "#9fb3b9");
+        t += text(50, 456, `a hit's FETCH is ${hit} clocks; block ${coldBlocks[0]}'s first fetch took ${coldStart}, its taken branch ${coldTarget}`, 21, "#9fb3b9");
         return t;
       } } },
 ];
