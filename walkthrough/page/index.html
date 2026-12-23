@@ -808,7 +808,7 @@ const G2 = [
         return b + stageKey(466);
       } } },
   { h: `Why a fetch takes ${fetch0} clocks`, s: `Memory answers ${MEM_LAT} clocks after a request. On the way there and back, the request and the answer pass through registers that each hold them for one clock.`,
-    answer: `${MEM_LAT} + ${HOPS} = ${fetch0}: the ${HOPS} boxes besides memory are registers, one clock each. With memory at ${SLOW_MEM[0][0]} and ${SLOW_MEM[1][0]} clocks, FETCH takes ${SLOW_MEM[0][0] + HOPS} and ${SLOW_MEM[1][0] + HOPS}: always the latency plus ${HOPS}. So C = ${MEM_LAT} + ${HOPS} + ${AFTER_FETCH.length} = ${C0}.`,
+    answer: `${MEM_LAT} + ${HOPS} = ${fetch0}: the ${HOPS} boxes besides memory are registers. Memory at ${SLOW_MEM[0][0]} and ${SLOW_MEM[1][0]}: FETCH ${SLOW_MEM[0][0] + HOPS} and ${SLOW_MEM[1][0] + HOPS}. C = ${MEM_LAT} + ${HOPS} + ${AFTER_FETCH.length} = ${C0}.`,
     ex: { task: `How many of the ${fetch0} FETCH clocks are not the memory's own latency?`, input: `memory answers ${MEM_LAT} clocks after a request (LAT in trace_top.sv); FETCH = ${fetch0} clocks`, form: "a clock count",
       figure: () => {
         let b = ARROW_DEFS + text(50, 168, "the path of one fetch: a box that is not memory holds the request or answer for one clock", 21, "#9fb3b9");
