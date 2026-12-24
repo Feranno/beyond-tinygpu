@@ -717,6 +717,7 @@ const warpsOf = ([h, w]) => Array.from({ length: (ROW / h) * (ROW / w) }, (_, k)
   const r = h * Math.floor(k / (ROW / w)), c = w * (k % (ROW / w));
   return Array.from({ length: h * w }, (_, t) => (r + Math.floor(t / w)) * ROW + c + (t % w));
 });
+const touch = (warps) => warps.filter((ps) => ps.some(inBall)).length;
 const straddles = (warps) => warps.filter((ps) => ps.some(inBall) && !ps.every(inBall)).length;
 // A warp issues every line if any thread is inside the ball, and skips the `skipped` lines if none is.
 const issuesAt = (warps) => warps.reduce((n, ps) => n + (ps.some(inBall) ? PROG : shortRun), 0);
@@ -928,9 +929,9 @@ const G3 = [
         });
         return b;
       } } },
-  { h: "What share of the lane-slots do work?", s: `A masked-off thread still occupies its lane for every line the warp runs. The ball's inside branch is ${skipped} lines of ${PROG}; the longer a divergent region is, the more slots it wastes.`,
+  { h: "What share of the lane-slots do work?", s: `A warp runs the inside lines if any of its threads is inside, and only those threads work in them: a masked-off thread still occupies its lane. The ball's inside branch is ${skipped} lines of ${PROG}; the longer a divergent region is, the more slots it wastes.`,
     answer: `Measured on rtl/: ${pct1(rtlUse)} at ${TPB} wide with the ball's ${skipped} lines (${blkIdle} of block ${BLK}'s ${blkRows.length * TPB} slots idle: threads ${list(blkLeave)} on lines ${BR_AT + 2} to ${DONE_AT}). Model from the ball's image: ${pct1(laneUse(warpsOf([2, 16]), skipped))} at ${2 * ROW} wide. With a ${LONG_BRANCH}-line inside branch: ${pct1(laneUse(warpsOf([1, TPB]), LONG_BRANCH))} at ${TPB} wide and ${pct1(laneUse(warpsOf([2, 16]), LONG_BRANCH))} at ${2 * ROW}. Idle slots grow with the length of the divergent region and with width, which makes a warp more likely to straddle.`,
-    ex: { task: `What share of the lane-slots work, and with a ${LONG_BRANCH}-line inside branch?`, input: `a warp runs the inside lines if a thread is inside; only those threads work in them`, form: `four percentages: ${TPB} and ${2 * ROW} wide, ${skipped} and ${LONG_BRANCH} lines`,
+    ex: { task: `What share of the lane-slots work, and with a ${LONG_BRANCH}-line inside branch?`, input: `${[...Array(NT).keys()].filter(inBall).length} of ${NT} threads inside; warps with one inside: ${touch(warpsOf([1, TPB]))} of ${warpsOf([1, TPB]).length} at ${TPB} wide, ${touch(warpsOf([2, ROW]))} of ${warpsOf([2, ROW]).length} at ${2 * ROW}`, form: `four percentages: ${TPB} and ${2 * ROW} wide, ${skipped} and ${LONG_BRANCH} lines`,
       figure: () => {
         const cw = 34, x0 = 100;
         let b = text(50, 168, `block ${BLK}: one column per instruction, one row per thread`, 21, "#9fb3b9");
