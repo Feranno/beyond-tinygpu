@@ -792,10 +792,10 @@ const sweep = (warps, lines, lat) => {
   return { clocks: r[3], reads: r[4], held: r[5] };
 };
 const [S1, S2, S4] = [1, 2, 4].map((w) => sweep(w, 0, 10)), [K1, K2] = [1, 2].map((w) => sweep(w, 32, 10));
-const [L1, L2] = [1, 2].map((w) => sweep(w, 0, 20)), [KL1, KL2] = [1, 2].map((w) => sweep(w, 32, 20));
+const [L1, L2] = [1, 2].map((w) => sweep(w, 0, 20)), KL2 = sweep(2, 32, 20);
 if (S1.clocks !== DIV.clocks || K1.clocks !== CACHE.clocks) throw new Error("run_warps.json disagrees with run_divergence.json or run_cache.json");
 const MEM_LAT = 10, MEM_LAT2 = 20, ALU_CLOCKS = 1, HOPS = fetch0 - MEM_LAT;   // HOPS: registers a request or answer crosses besides the memory (G5 uses it); ALU_CLOCKS: EXECUTE is one clock
-const heldPer = S4.held / S4.reads, period = S4.clocks / S4.reads, idlePer = (S4.clocks - S4.held - S4.reads) / S4.reads;
+const heldPer = S4.held / S4.reads, period = S4.clocks / S4.reads;
 const gap4 = S4.clocks - S4.held, gapPer = Math.floor(gap4 / S4.reads);
 const x2 = (n) => n.toFixed(2).replace(/0$/, "") + "×";
 const addedLat = (a, b) => b.clocks - a.clocks, storesOf = blocks;                    // one STR per block

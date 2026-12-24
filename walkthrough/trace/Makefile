@@ -1,5 +1,5 @@
 # Records the ball, every clock, on one core of rtl/gpu.sv with memory at 10 clocks.
-#   make                    all five designs
+#   make                    all six designs
 #   make DESIGN=tiny        tiny-gpu's design (every switch off)
 #   make DESIGN=divergence  per-thread PCs
 #   make DESIGN=cache       per-thread PCs and instruction cache
