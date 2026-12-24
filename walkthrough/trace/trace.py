@@ -21,8 +21,10 @@ TINY = DESIGN == "tiny"
 SWEEP = DESIGN == "warps"            # clocks only: no per-clock rows, for builds G2 and G6 compare
 WARPS = 2 if DESIGN == "two-warps" else int(os.environ.get("WARPS", "1")) if SWEEP else 1
 LINES = int(os.environ.get("LINES", "0"))   # instruction cache lines of a sweep build
+CORES = int(os.environ.get("CORES", "1"))   # cores of a sweep build
+DIV = os.environ.get("DIV", "1") == "1"     # a sweep build keeps a PC per thread; DIV=0 is tiny-gpu's follow-thread-0 branches
 LAT = int(os.environ.get("LAT", "10"))   # clocks the memory takes to answer
-NAME = f"warps_w{WARPS}_c{LINES}" if SWEEP else DESIGN.replace("-", "_")
+NAME = f"warps_w{WARPS}_c{LINES}{f'_x{CORES}' if CORES > 1 else ''}{'' if DIV else '_tiny'}" if SWEEP else DESIGN.replace("-", "_")
 OUT = Path(os.environ.get("OUT", HERE / f"ball_{NAME}{'' if LAT == 10 else f'_lat{LAT}'}.json"))
 MATH = {2, 3, 4, 5, 6}                     # CMP ADD SUB MUL DIV: clocks when the ALUs compute
 
@@ -90,10 +92,10 @@ async def ball(dut):
     clocks = val(dut.cycles)
     if SWEEP:
         wrong = sum(o != w for o, w in zip(out[:255], want[:255]))
-        OUT.write_text(json.dumps({"warps": WARPS, "lines": LINES, "lat": LAT, "clocks": clocks, "wrong": wrong,
-                                   "reads": reads, "held": held}))
-        dut._log.info(f"ball on {WARPS} warps, {LINES} cache lines, memory at {LAT}: {clocks:,} clocks, {wrong} wrong pixels")
-        assert wrong == 0
+        OUT.write_text(json.dumps({"warps": WARPS, "lines": LINES, "lat": LAT, "cores": CORES, "div": int(DIV), "clocks": clocks,
+                                   "wrong": wrong, "reads": reads, "held": held}))
+        dut._log.info(f"ball on {WARPS} warps, {LINES} cache lines, {CORES} cores, memory at {LAT}: {clocks:,} clocks, {wrong} wrong pixels")
+        assert wrong == 0 or not DIV     # only tiny-gpu's branches may get pixels wrong
         return
     OUT.write_text(json.dumps({"design": "tiny-gpu" if TINY else DESIGN, "clocks": clocks, "program": program,
                                "out": out, "want": want, "trace": rows, "prog": prog}))
