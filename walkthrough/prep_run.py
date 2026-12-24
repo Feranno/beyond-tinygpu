@@ -1,4 +1,4 @@
-"""Turns the five clock traces into files the walkthrough page plays. Run `make -C walkthrough/trace` first.
+"""Turns the clock traces into files the walkthrough page plays. Run `make -C walkthrough/trace` first.
 
   python3 walkthrough/prep_run.py
 
@@ -82,6 +82,6 @@ def tiny():
 
 if __name__ == "__main__":
     for name, data in (("run.json", extended("two_warps", 2)), ("run_tiny.json", tiny()),
-                       *((f"run_{design}.json", extended(design, 1)) for design in ("divergence", "cache", "pipeline"))):
+                       *((f"run_{design}.json", extended(design, 1)) for design in ("divergence", "cache", "pipeline", "fetchahead"))):
         (ASSETS / name).write_text(json.dumps(data, separators=(",", ":")))
         print(f"{name}: {data['clocks']:,} clocks, ALU busy {100 * data['alu'][-1] / (4 * data['clocks']):.1f}%")
