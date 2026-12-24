@@ -18,10 +18,10 @@ import isa  # noqa: E402
 
 DESIGN = os.environ.get("DESIGN", "tiny")
 TINY = DESIGN == "tiny"
-SWEEP = DESIGN == "warps"            # clocks only: no per-clock rows, for the builds G2 compares
+SWEEP = DESIGN == "warps"            # clocks only: no per-clock rows, for builds G2 and G6 compare
 WARPS = 2 if DESIGN == "two-warps" else int(os.environ.get("WARPS", "1")) if SWEEP else 1
 LINES = int(os.environ.get("LINES", "0"))   # instruction cache lines of a sweep build
-LAT = int(os.environ.get("LAT", "10"))   # clocks the memory takes to answer; the committed runs use 10
+LAT = int(os.environ.get("LAT", "10"))   # clocks the memory takes to answer
 NAME = f"warps_w{WARPS}_c{LINES}" if SWEEP else DESIGN.replace("-", "_")
 OUT = Path(os.environ.get("OUT", HERE / f"ball_{NAME}{'' if LAT == 10 else f'_lat{LAT}'}.json"))
 MATH = {2, 3, 4, 5, 6}                     # CMP ADD SUB MUL DIV: clocks when the ALUs compute

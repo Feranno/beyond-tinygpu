@@ -1,7 +1,7 @@
 # The walkthrough: page/ is the step-through, everything else makes its assets.
 #   make serve      open it at http://localhost:8804 (fetch fetches the five layout images first)
 #   make fetch      download the layout images from the hosted copy, instead of rendering them
-#   make run        re-record all six ball designs, and the warp sweep module G2 compares, on rtl/ and rebuild their run files
+#   make run        re-record all six ball designs, and the warp sweep modules G2 and G6 compare, on rtl/ and rebuild their run files
 #   make layout     rebuild every layout asset from the GDS (needs BUILDS, see layout/common.py)
 PY ?= python3
 SITE = https://feranno.github.io/projects/beyond-tinygpu/step/assets

@@ -7,7 +7,7 @@
 #   make DESIGN=fetchahead  per-thread PCs and fetch-ahead, no cache
 #   make DESIGN=two-warps   two warps, cache, divergence and fetch-ahead
 #   make DESIGN=warps WARPS=4 LINES=0 LAT=20   clocks only, with divergence: WARPS warps, LINES cache lines, memory at LAT clocks
-#   make sweep              the builds module G2 compares, written to ball_warps_*.json (then run ../prep_run.py)
+#   make sweep              the builds modules G2 and G6 compare, written to ball_warps_*.json (then run ../prep_run.py)
 #   make DESIGN=tiny LAT=4  memory that answers in 4 clocks instead of 10; writes ball_tiny_lat4.json
 SIM ?= icarus
 TOPLEVEL_LANG = verilog
@@ -19,9 +19,9 @@ LAT ?= 10
 DESIGNS := tiny divergence cache pipeline fetchahead two-warps
 WARPS ?= 1
 LINES ?= 0
-# warps, cache lines, latency; the ones module G2 quotes
+# warps, cache lines, latency; includes the rows modules G2 and G6 use
 comma := ,
-SWEEP := 1,0,10 2,0,10 4,0,10 1,32,10 2,32,10 4,32,10 1,0,20 2,0,20 1,32,20 2,32,20
+SWEEP := 1,0,10 2,0,10 4,0,10 1,32,10 2,32,10 4,32,10 4,0,15 2,32,15 1,0,20 2,0,20 4,0,20 1,32,20 2,32,20 4,32,20
 
 ifeq ($(DESIGN),both)
 .PHONY: all sweep
