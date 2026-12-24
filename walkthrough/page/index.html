@@ -703,14 +703,9 @@ addExercises("The whole system", M0);
 // Its exercises ask what width and core count buy: DIV (the ball's expected image, run_divergence.json) for G1.2, and
 // the two-core build of the sweep (run_warps.json, `make -C walkthrough/trace sweep`) for G1.4.
 // Background: one instruction stream for a block of threads, Fatahalian and Houston, CACM 51(10), 2008, pp. 50-57.
-const blockClocks = new Map();
-TINY.w.forEach((row) => blockClocks.set(row[5], (blockClocks.get(row[5]) ?? 0) + 1));
 const TPB = ones(lanesOf.get(0)), DATA_BITS = 8, NUM_REGS = 16, ROW = +RUN.src[2].split(",")[1];
 const LANE_EX = 10, LANE_T = 2, PIX = LANE_EX * TPB + LANE_T, PIX_ROW = Math.floor(PIX / ROW), PIX_COL = PIX - ROW * PIX_ROW;
-const laneIssues = new Map();
-TINY.w.forEach(([st, , act, , , b]) => { if (st === S_DECODE) laneIssues.set(b, (laneIssues.get(b) ?? 0) + ones(act)); });
-const T0 = [...laneIssues.values()].reduce((a, b) => a + b, 0);
-const BLOCK_ISSUES = issuesOf.get(LANE_EX), BLOCK_LANES = laneIssues.get(LANE_EX), REG_BITS = NUM_REGS * DATA_BITS * TPB;
+const REG_BITS = NUM_REGS * DATA_BITS * TPB;
 // A real GPU, not this design: NVIDIA's warp is 32 threads, a block is a multiple of it, and an A100 or H100 SM holds
 // 65,536 32-bit registers and at most 64 resident warps (NVIDIA's CUDA programming guide, compute capabilities 8.0 and 9.0).
 const GPU_WARP = 32, GPU_BLOCK = 256, GPU_T = 42, GPU_WARP_N = Math.floor(GPU_T / GPU_WARP), GPU_LANE = GPU_T % GPU_WARP;
@@ -795,7 +790,7 @@ const G1 = [
         return b;
       } } },
   { h: "Do two cores halve the clocks?", s: `The dispatcher gives each idle core the next block, so two cores run two blocks at once. Both cores fetch their instructions through the one program-memory port.`,
-    answer: `Halving ${fmt(TINY.clocks)} gives ${fmt(Math.ceil(TINY.clocks / 2))}. Program memory is busy ${fmt(N0)} fetches × ${TWO.held / TWO.reads} clocks = ${fmt(TWO.held)}, whatever the core count: more than the ${fmt(Math.ceil(TINY.clocks / 2))} that halving needs. Measured ${fmt(TWO.clocks)}, ${x2(TINY.clocks / TWO.clocks)}: the cores queue on the port. (The same ${TINY.wrong.length} pixels are wrong: no switch is on.)`,
+    answer: `Halving ${fmt(TINY.clocks)} gives ${fmt(Math.ceil(TINY.clocks / 2))}. Program memory is busy ${fmt(N0)} fetches × ${TWO.held / TWO.reads} clocks = ${fmt(TWO.held)}, whatever the core count: more than the ${fmt(Math.ceil(TINY.clocks / 2))} that halving needs. Measured ${fmt(TWO.clocks)}, ${x2(TINY.clocks / TWO.clocks)}: the cores queue on the port. The other ${fmt(TWO.clocks - TWO.held)} clocks are the gaps between one read and the next, ${((TWO.clocks - TWO.held) / TWO.reads).toFixed(1)} per fetch (${(TWO.clocks / TWO.reads).toFixed(1)} clocks per fetch against ${TWO.held / TWO.reads} held). (The same ${TINY.wrong.length} pixels are wrong: no switch is on.)`,
     ex: { task: "Predict the clocks of the ball on 2 cores. Can they halve it?", input: `1 core: ${fmt(TINY.clocks)} clocks; ${fmt(N0)} fetches, each holds program memory ${TWO.held / TWO.reads} clocks`, form: "a clock count + the speedup + the limit",
       figure: () => {
         const xs = [50, 330, 820, 1150];
@@ -816,7 +811,8 @@ addExercises("Execution model: SIMT", G1);
 // G2 asks which resource limits more warps, not how the stages add up. Its numbers are tiny-gpu's M0 line (C0 clocks an
 // instruction) and the sweep in run_warps.json: the ball with divergence on, 1, 2 or 4 warps, with and without the
 // 32-line cache, memory answering in 10 or 20 clocks (`make -C walkthrough/trace sweep`). A row is
-// [warps, cache lines, latency, clocks, instruction reads program memory answered, clocks it was asked].
+// [warps, cache lines, latency, clocks, instruction reads program memory answered, clocks it was asked, cores, diverge];
+// G2's builds are the one-core rows with diverge 1, and G1 reads the two-core row with diverge 0.
 const sweep = (warps, lines, lat) => {
   const r = WARPS_RUN.find((x) => x[0] === warps && x[1] === lines && x[2] === lat && x[6] === 1 && x[7] === 1);
   if (!r) throw new Error(`run_warps.json has no ${warps} warps, ${lines} lines, latency ${lat}`);
@@ -891,7 +887,7 @@ const mixed = [...divIssues.keys()].filter((b) => inside(b) !== 0 && inside(b) !
 const N1 = [...divIssues.values()].reduce((a, v) => a + v.length, 0);
 if (N1 !== issuesAt(warpsOf([1, TPB])) || mixed.length !== straddles(warpsOf([1, TPB]))) throw new Error("G1's warp model disagrees with the DIVERGE=1 trace");
 const BLK = mixed[0], blkRows = divIssues.get(BLK), blkIn = inside(BLK);
-const blkLeave = [...Array(TPB).keys()].filter((t) => !(blkIn >> t & 1)), blkStay = [...Array(TPB).keys()].filter((t) => blkIn >> t & 1);
+const blkLeave = [...Array(TPB).keys()].filter((t) => !(blkIn >> t & 1));
 const blkSlots = blkRows.reduce((a, [, m]) => a + ones(m), 0), blkIdle = blkRows.length * TPB - blkSlots;
 const list = (a) => a.length === 1 ? `${a[0]}` : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 // Lane-slots that do work, over all lane-slots the warps issue. Every warp runs shortRun lines; the `branchLen` lines
@@ -912,17 +908,17 @@ const LONG_BRANCH = 40;
 // has count k - 1, so it runs k rounds. A warp loops until its slowest pixel stops. README.md (Divergence) measures the
 // same build with every pixel run the full 24 rounds, and with the early exit, on rtl/.
 const MAX_ROUNDS = 24, MANDEL_FULL = 2399485, MANDEL_EARLY = 1108336, MANDEL_W = 72;
-const rounds = MANDEL.map((c) => Math.min(c + 1, MAX_ROUNDS));
+const rounds = MANDEL.map((c) => Math.min(c + 1, MAX_ROUNDS)), MIN_ROUNDS = Math.min(...rounds);
 const loopAt = (width) => {
   let used = 0, slots = 0;
   for (let i = 0; i < rounds.length; i += width) { const g = rounds.slice(i, i + width); used += g.reduce((a, b) => a + b, 0); slots += g.length * Math.max(...g); }
   return { use: used / slots, saving: MAX_ROUNDS * rounds.length / slots };
 };
 const [LP4, LP32] = [TPB, 32].map(loopAt);
-const mandelRamp = (r) => { const t = (r - 1) / (MAX_ROUNDS - 1), a = [27, 42, 49], b = [255, 212, 0]; return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`; };
+const mandelRamp = (r) => { const t = (r - MIN_ROUNDS) / (MAX_ROUNDS - MIN_ROUNDS), a = [27, 42, 49], b = [255, 212, 0]; return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`; };
 const G3 = [
   { h: "Which warp shapes straddle the edge?", s: `A warp straddles the ball's edge when some of its threads are inside and some outside: it runs the inside lines with part of itself masked off. Which pixels share a warp is a choice.`,
-    answer: `${straddles(warpsOf([1, 4]))} of ${warpsOf([1, 4]).length}, ${straddles(warpsOf([2, 2]))} of ${warpsOf([2, 2]).length}, ${straddles(warpsOf([1, 16]))} of ${warpsOf([1, 16]).length} and ${straddles(warpsOf([2, 16]))} of ${warpsOf([2, 16]).length}. The 2×2 quad has the same 4 threads as the strip but half the straddlers: a warp straddles in proportion to how much of the edge it touches, and a compact patch touches less. GPUs shade pixels in 2×2 quads for this reason, and for the neighbours a quad's texture derivatives need. A 32-thread warp straddles the ball every time.`,
+    answer: `${straddles(warpsOf([1, 4]))} of ${warpsOf([1, 4]).length}, ${straddles(warpsOf([2, 2]))} of ${warpsOf([2, 2]).length}, ${straddles(warpsOf([1, 16]))} of ${warpsOf([1, 16]).length} and ${straddles(warpsOf([2, 16]))} of ${warpsOf([2, 16]).length}. The 2×2 quad has the same 4 threads as the strip but half the straddlers: a warp straddles in proportion to how much of the edge it touches, and a compact patch touches less. GPUs shade pixels in 2×2 quads to take texture derivatives, and build each warp from neighbouring quads, so a warp covers a compact patch. A 32-thread warp straddles the ball every time.`,
     ex: { task: "How many warps straddle the ball's edge in each of the four shapes?", input: `${ROW} × ${ROW} pixels, blue inside the ball; warps of 4, 4, 16 and 32 threads`, form: "four warp counts",
       figure: () => {
         let b = "";
@@ -952,7 +948,7 @@ const G3 = [
       } } },
   { h: "A loop costs its slowest thread", s: `In the early-exit Mandelbrot each pixel stops looping when it escapes. A warp keeps looping until its slowest pixel has escaped, and the ones that escaped early sit masked off.`,
     answer: `${pct0(LP4.use)} at ${TPB} wide, ${pct0(LP32.use)} at 32 (model, from each pixel's saved round count). Against every pixel looping ${MAX_ROUNDS} rounds, early exit saves ${x1(LP4.saving)} at ${TPB} wide (measured on rtl/: ${fmt(MANDEL_FULL)} to ${fmt(MANDEL_EARLY)} clocks, ${x1(MANDEL_FULL / MANDEL_EARLY)}) and ${x1(LP32.saving)} at 32. Unlike the ball's ${skipped} lines, the divergent region is the whole loop, so width costs far more here.`,
-    ex: { task: `What share of the loop's lane-slots work at ${TPB} and at 32 threads per warp?`, input: `${fmt(MANDEL.length)} pixels, ${MANDEL_W} × ${MANDEL.length / MANDEL_W}, 1 to ${MAX_ROUNDS} rounds each; a warp loops for its slowest pixel`, form: `two percentages + what early exit saves over ${MAX_ROUNDS} rounds at each`,
+    ex: { task: `What share of the loop's lane-slots work at ${TPB} and at 32 threads per warp?`, input: `${fmt(MANDEL.length)} pixels, ${MANDEL_W} × ${MANDEL.length / MANDEL_W}, ${MIN_ROUNDS} to ${MAX_ROUNDS} rounds each; a warp loops for its slowest pixel`, form: `two percentages + what early exit saves over ${MAX_ROUNDS} rounds at each`,
       figure: () => {
         const cell = 6, h = MANDEL.length / MANDEL_W;
         let b = text(50, 160, "rounds each pixel loops, brighter = more · one row of the image per row", 20, "#9fb3b9");
@@ -964,7 +960,7 @@ const G3 = [
         const xs = [640, 960, 1260];
         b += ["threads per warp", "lane use", "saves vs 24"].map((v, i) => text(xs[i], 196, v, 20, "#9fb3b9")).join("");
         [TPB, 32].forEach((w, k) => { b += [w, "?", "?"].map((v, i) => text(xs[i], 252 + k * 56, v, 28, i ? "#4d7dff" : "#f2f7f8")).join(""); });
-        b += swatch(640, 360, mandelRamp(1), "1 round: escapes at once", 21) + swatch(640, 396, mandelRamp(MAX_ROUNDS), `${MAX_ROUNDS} rounds: never escapes`, 21);
+        b += swatch(640, 360, mandelRamp(MIN_ROUNDS), `${MIN_ROUNDS} rounds: escapes at once`, 21) + swatch(640, 396, mandelRamp(MAX_ROUNDS), `${MAX_ROUNDS} rounds: never escapes`, 21);
         b += text(640, 450, "lane use = rounds worked ÷ (width × slowest pixel's rounds)", 21, "#c9d6da");
         b += text(640, 474, "blue: for you to work out", 19, "#9fb3b9");
         return b;

@@ -18,7 +18,7 @@ import isa  # noqa: E402
 
 DESIGN = os.environ.get("DESIGN", "tiny")
 TINY = DESIGN == "tiny"
-SWEEP = DESIGN == "warps"            # clocks only: no per-clock rows, for builds G2 and G6 compare
+SWEEP = DESIGN == "warps"            # clocks only: no per-clock rows, for the builds G1, G2 and G6 compare
 WARPS = 2 if DESIGN == "two-warps" else int(os.environ.get("WARPS", "1")) if SWEEP else 1
 LINES = int(os.environ.get("LINES", "0"))   # instruction cache lines of a sweep build
 CORES = int(os.environ.get("CORES", "1"))   # cores of a sweep build
