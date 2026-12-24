@@ -1,4 +1,5 @@
-"""Turns the clock traces into files the walkthrough page plays. Run `make -C walkthrough/trace` first.
+"""Turns the clock traces into files the walkthrough page plays. Run `make -C walkthrough/trace` and
+`make -C walkthrough/trace sweep` first (or `make -C walkthrough run`, which does both and then this).
 
   python3 walkthrough/prep_run.py
 
@@ -6,7 +7,10 @@ Per clock: each warp's [stage, pc, active lanes, fetch-ahead state, fetch-ahead 
   miss   run.json only: 1 on every clock of a FETCH during which program memory read an instruction for that
          warp (a cache miss, or a fetch-ahead still out at memory), 0 on a FETCH the cache answered
   done   the clock each pixel was stored: its warp left WAIT on the STR (pc 23)
-  alu    running count of lane-clocks the ALUs spent on math (CMP ADD SUB MUL DIV in EXECUTE)"""
+  alu    running count of lane-clocks the ALUs spent on math (CMP ADD SUB MUL DIV in EXECUTE)
+
+run_warps.json is the clocks-only sweep (`make -C walkthrough/trace sweep`): one row per build, with divergence on,
+  [warps, cache lines, memory latency, clocks, instruction reads program memory answered, clocks it was asked]"""
 import json
 from pathlib import Path
 
@@ -80,7 +84,16 @@ def tiny():
             "pix": d["out"], "want": d["want"], "wrong": wrong}
 
 
+def warps_sweep():
+    rows = [json.loads(f.read_text()) for f in sorted(TRACE.glob("ball_warps_w*.json"))]
+    assert rows, "run `make -C walkthrough/trace sweep` first"
+    assert all(r["wrong"] == 0 for r in rows)
+    rows.sort(key=lambda r: (r["lat"], r["lines"] > 0, r["warps"]))
+    return [[r[k] for k in ("warps", "lines", "lat", "clocks", "reads", "held")] for r in rows]
+
+
 if __name__ == "__main__":
+    (ASSETS / "run_warps.json").write_text(json.dumps(warps_sweep(), separators=(",", ":")))
     for name, data in (("run.json", extended("two_warps", 2)), ("run_tiny.json", tiny()),
                        *((f"run_{design}.json", extended(design, 1)) for design in ("divergence", "cache", "pipeline", "fetchahead"))):
         (ASSETS / name).write_text(json.dumps(data, separators=(",", ":")))
