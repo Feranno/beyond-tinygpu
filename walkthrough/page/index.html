@@ -1035,7 +1035,7 @@ const S4mid = sweep(4, 0, 15), K2mid = sweep(2, 32, 15);
 const G6 = [
   { h: "Measure the warp sweep", s: "Warps keep independent instruction state, but share a core and its program-memory port. G2 predicted what happens when more warps contend for that port.",
     answer: `Halving predicts ${fmt(L2.clocks / 2)} clocks; RTL measures ${fmt(S4slow.clocks)}, ${fmt(S4slow.clocks - Math.round(L2.clocks / 2))} more. The port is held ${fmt(S4slow.held)} clocks for ${fmt(S4slow.reads)} reads. Adding the ${gapPer} clocks per read observed at latency 10 gives a model of ${fmt(S4slow.held + S4slow.reads * gapPer)}, leaving ${fmt(S4slow.clocks - S4slow.held - S4slow.reads * gapPer)} outside it.`,
-    ex: { task: "At slower memory, does doubling from 2 to 4 warps halve the clocks?", input: `2 warps: ${fmt(L2.clocks)} clocks; ${fmt(S1.reads)} reads; port held 21 clocks per read`, form: "4-warp prediction + shared-port explanation",
+    ex: { task: "At slower memory, does doubling from 2 to 4 warps halve the clocks?", input: `2 warps: ${fmt(L2.clocks)} clocks; ${fmt(S1.reads)} reads; port held ${L2.held / L2.reads} clocks per read`, form: "4-warp prediction + shared-port explanation",
       figure: () => row(["warps", "2", "4"], [50, 590, 1070], 210, null, 30) +
         row(["clocks", fmt(L2.clocks), "?"], [50, 590, 1070], 290, [null, null, "#4d7dff"], 30) +
         text(50, 415, "One core · divergence on · no cache · memory latency 20 clocks", 23, "#9fb3b9") } },
