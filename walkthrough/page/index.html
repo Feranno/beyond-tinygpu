@@ -1028,6 +1028,38 @@ const G5 = [
       } } },
 ];
 addExercises("Fetch-ahead", G5);
+
+// G6 measures the same ball and RTL sweep used in G2; only the warp count, cache and memory latency vary.
+const K4 = sweep(4, 32, 10), KL1 = sweep(1, 32, 20);
+const G6 = [
+  { h: "Measure the warp sweep", s: "Warps keep independent instruction state, but share a core and its program-memory port. G2 predicted what happens when more warps contend for that port.",
+    answer: `2 → 4 saves ${fmt(S2.clocks - S4.clocks)} clocks, not ${fmt(S2.clocks / 2)}. The measured four-warp run is ${fmt(S4.clocks)}, ${fmt(S4.clocks - S2.clocks / 2)} above halving. ${fmt(S4.reads)} reads at about ${period.toFixed(0)} clocks per read account for ${fmt(S4.reads * Math.round(period))}; the other ${fmt(S4.clocks - S4.reads * Math.round(period))} clocks lie outside that throughput model.`,
+    ex: { task: "Does doubling 2 to 4 warps halve time again? Predict the saving and explain the gap.", input: `2 warps: ${fmt(S2.clocks)} clocks; ${fmt(S4.reads)} reads; port starts one about every ${period.toFixed(0)} clocks`, form: "a saving + why the measured result differs",
+      figure: () => row(["warps", "1", "2", "4"], [50, 450, 760, 1070], 210, null, 30) +
+        row(["clocks", fmt(S1.clocks), fmt(S2.clocks), "?"], [50, 450, 760, 1070], 290, [null, null, null, "#4d7dff"], 30) +
+        text(50, 415, "One core · divergence on · no cache · memory latency 10 clocks", 23, "#9fb3b9") } },
+  { h: "Move the bottleneck", s: "The instruction cache reduces program-memory traffic. It does not add ALUs or change the number of warps.",
+    answer: `With the cache: ${fmt(K1.clocks)}, ${fmt(K2.clocks)}, ${fmt(K4.clocks)} clocks, a ${x2(K1.clocks / K4.clocks)} speedup, not the no-cache ${x2(S1.clocks / S4.clocks)}. The port serves ${K4.reads} reads instead of ${fmt(S4.reads)}; remaining waits and shared execution leave a ${fmt(K4.clocks - K1.clocks / 4)}-clock gap from the ideal ${fmt(K1.clocks / 4)}.`,
+    ex: { task: "Will four warps scale by the same factor with the cache? Predict and explain.", input: `1 warp with cache: ${fmt(K1.clocks)} clocks; no-cache 1 → 4 speedup: ${x2(S1.clocks / S4.clocks)}`, form: "a 4-warp prediction + the changed constraint",
+      figure: () => row(["cache", "1 warp", "2 warps", "4 warps"], [50, 450, 760, 1070], 210, null, 30) +
+        row(["32 lines", fmt(K1.clocks), "?", "?"], [50, 450, 760, 1070], 290, [null, null, "#4d7dff", "#4d7dff"], 30) +
+        text(50, 415, "Same ball · same core · memory latency 10 clocks · no fetch-ahead", 23, "#9fb3b9") } },
+  { h: "Latency is not always hidden", s: "A second warp can run while another waits, but cannot make two requests use one program-memory port at once.",
+    answer: `No cache: slower memory adds ${fmt(L1.clocks - S1.clocks)} clocks at one warp and ${fmt(L2.clocks - S2.clocks)} at two, not ${fmt((L1.clocks - S1.clocks) / 2)}; the gap is ${fmt((L2.clocks - S2.clocks) - (L1.clocks - S1.clocks) / 2)} clocks. The shared port still serves ${fmt(S1.reads)} reads. With the cache, the increases are ${fmt(KL1.clocks - K1.clocks)} and ${fmt(KL2.clocks - K2.clocks)}: only ${K2.reads} program reads reach memory, though data stores still wait.`,
+    ex: { task: "When latency doubles, does a second warp halve the added time? Compare cache off and on.", input: "Memory latency 10 → 20 clocks; compare 1 and 2 warps", form: "four added-clock estimates + the shared constraint",
+      figure: () => row(["build", "1 warp added", "2 warps added"], [50, 590, 1070], 210, null, 28) +
+        row(["no cache", "?", "?"], [50, 590, 1070], 280, [null, "#4d7dff", "#4d7dff"], 28) +
+        row(["32-line cache", "?", "?"], [50, 590, 1070], 350, [null, "#4d7dff", "#4d7dff"], 28) +
+        text(50, 435, "A wait is hidden only when another warp can make progress", 23, "#9fb3b9") } },
+  { h: "Choose the next resource", s: "More resident warps and a cache spend different hardware resources. The better choice depends on the bottleneck, not warp count alone.",
+    answer: `Two warps with the cache finish in ${fmt(K2.clocks)} clocks; four without it take ${fmt(S4.clocks)}, ${fmt(S4.clocks - K2.clocks)} clocks more (${x2(S4.clocks / K2.clocks)} slower). Four uncached warps do not beat two cached warps: their ${fmt(S4.reads)} serialized reads keep the port busy, versus ${K2.reads} cached reads. This compares this workload, not hardware area or every GPU.`,
+    ex: { task: "Choose: four warps without a cache, or two with one. Which finishes first?", input: "One core; memory latency 10 clocks; same ball; no fetch-ahead", form: "a choice + its bottleneck and measured gap",
+      figure: () => row(["configuration", "clocks", "program reads"], [50, 780, 1110], 210, null, 28) +
+        row(["4 warps, no cache", "?", "?"], [50, 780, 1110], 280, [null, "#4d7dff", "#4d7dff"], 28) +
+        row(["2 warps, 32-line cache", "?", "?"], [50, 780, 1110], 350, [null, "#4d7dff", "#4d7dff"], 28) +
+        text(50, 435, "Both configurations share one core's execution resources", 23, "#9fb3b9") } },
+];
+addExercises("Warps", G6);
 STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the step's identity
 // The modules. A step belongs to exactly one, by its number above; titles and intros are drafts.
 const MODULES = [
@@ -1037,7 +1069,7 @@ const MODULES = [
   { id: "g3", title: "Divergence", intro: `When threads in one block take different branches: who leaves, who waits masked off, and what ${TINY.wrong.length} wrong pixels cost to fix.`, steps: [56, 57, 58, 59] },
   { id: "g4", title: "Instruction cache", intro: "Predict and measure the cost of fetching instructions.", steps: [41, 42, 43, 44, 25] },
   { id: "g5", title: "Fetch-ahead", intro: `Fetch the next instruction while this one runs: what it hides, what caps the saving, and what a wrong guess costs.`, steps: [60, 61, 62, 63, 26] },
-  { id: "g6", title: "", intro: "", steps: [24, 36, 37, 38] },
+  { id: "g6", title: "Warps", intro: "Measure how resident warps hide waits, where shared resources limit scaling, and how the instruction cache changes the result.", steps: [64, 65, 66, 67, 24, 36, 37, 38] },
   { id: "g7", title: "", intro: "", steps: [40] },
   { id: "r4", title: "", intro: "", steps: [19, 20, 21, 22, 23] },
   { id: "r5", title: "", intro: "", steps: [2, 3, 4, 27, 28, 29] },
