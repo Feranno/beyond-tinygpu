@@ -21,7 +21,7 @@ WARPS ?= 1
 LINES ?= 0
 # warps, cache lines, latency; the rows modules G2 and G6 use
 comma := ,
-SWEEP := 1,0,10 2,0,10 4,0,10 1,32,10 2,32,10 4,32,10 1,0,20 2,0,20 1,32,20 2,32,20
+SWEEP := 1,0,10 2,0,10 4,0,10 1,32,10 2,32,10 4,32,10 4,0,15 2,32,15 1,0,20 2,0,20 4,0,20 1,32,20 2,32,20 4,32,20
 
 ifeq ($(DESIGN),both)
 .PHONY: all sweep

@@ -12,7 +12,7 @@
   - assets/part-*.png, parts.json: every placed cell sorted by the part it drives (layout/map.py, layout/parts.py)
   - assets/run.json, run_tiny.json, run_divergence.json, run_cache.json, run_pipeline.json, run_fetchahead.json: every clock of the ball on
     rtl/, one core, memory answering in 10 clocks (trace/, then prep_run.py)
-  - assets/run_warps.json: clocks of the ball for 1, 2 and 4 warps with and without the cache, memory at 10 and 20 clocks
+  - assets/run_warps.json: clocks of the ball for 1, 2 and 4 warps with and without the cache, memory at 10, 15 and 20 clocks
     (trace/ sweep, then prep_run.py)
 
   Modules. The 40 steps are grouped into modules (MODULES in the script); each step is unchanged and sits in
@@ -1030,30 +1030,30 @@ const G5 = [
 addExercises("Fetch-ahead", G5);
 
 // G6 measures the same ball and RTL sweep used in G2; only the warp count, cache and memory latency vary.
-const K4 = sweep(4, 32, 10), KL1 = sweep(1, 32, 20);
+const K4 = sweep(4, 32, 10), S4slow = sweep(4, 0, 20), K4slow = sweep(4, 32, 20);
+const S4mid = sweep(4, 0, 15), K2mid = sweep(2, 32, 15);
 const G6 = [
   { h: "Measure the warp sweep", s: "Warps keep independent instruction state, but share a core and its program-memory port. G2 predicted what happens when more warps contend for that port.",
-    answer: `2 → 4 saves ${fmt(S2.clocks - S4.clocks)} clocks, not ${fmt(S2.clocks / 2)}. The measured four-warp run is ${fmt(S4.clocks)}, ${fmt(S4.clocks - S2.clocks / 2)} above halving. The port holds ${fmt(S4.reads)} reads for ${heldPer} clocks each. A ready clock and ${gapPer - 1} idle clocks per read add ${fmt(S4.reads * gapPer)}; ${fmt(gap4 - S4.reads * gapPer)} clocks remain outside this model.`,
-    ex: { task: "Does doubling 2 to 4 warps halve time again? Predict the saving and explain the gap.", input: `2 warps: ${fmt(S2.clocks)} clocks; ${fmt(S4.reads)} reads; each holds the port ${heldPer} clocks`, form: "a saving + why the measured result differs",
-      figure: () => row(["warps", "1", "2", "4"], [50, 450, 760, 1070], 210, null, 30) +
-        row(["clocks", fmt(S1.clocks), fmt(S2.clocks), "?"], [50, 450, 760, 1070], 290, [null, null, null, "#4d7dff"], 30) +
-        text(50, 415, "One core · divergence on · no cache · memory latency 10 clocks", 23, "#9fb3b9") } },
+    answer: `Halving predicts ${fmt(L2.clocks / 2)} clocks; RTL measures ${fmt(S4slow.clocks)}, ${fmt(S4slow.clocks - Math.round(L2.clocks / 2))} more. The port is held ${fmt(S4slow.held)} clocks for ${fmt(S4slow.reads)} reads. Adding the ${gapPer} clocks per read observed at latency 10 gives a model of ${fmt(S4slow.held + S4slow.reads * gapPer)}, leaving ${fmt(S4slow.clocks - S4slow.held - S4slow.reads * gapPer)} outside it.`,
+    ex: { task: "At slower memory, does doubling from 2 to 4 warps halve the clocks?", input: `2 warps: ${fmt(L2.clocks)} clocks; ${fmt(S1.reads)} reads; port held 21 clocks per read`, form: "4-warp prediction + shared-port explanation",
+      figure: () => row(["warps", "2", "4"], [50, 590, 1070], 210, null, 30) +
+        row(["clocks", fmt(L2.clocks), "?"], [50, 590, 1070], 290, [null, null, "#4d7dff"], 30) +
+        text(50, 415, "One core · divergence on · no cache · memory latency 20 clocks", 23, "#9fb3b9") } },
   { h: "Move the bottleneck", s: "The instruction cache reduces program-memory traffic. It does not add ALUs or change the number of warps.",
     answer: `With the cache: ${fmt(K1.clocks)}, ${fmt(K2.clocks)}, ${fmt(K4.clocks)} clocks, a ${x2(K1.clocks / K4.clocks)} speedup, not the no-cache ${x2(S1.clocks / S4.clocks)}. The port serves ${K4.reads} reads instead of ${fmt(S4.reads)}; remaining waits and shared execution leave a ${fmt(K4.clocks - Math.round(K1.clocks / 4))}-clock gap from the rounded ideal ${fmt(K1.clocks / 4)}.`,
     ex: { task: "Will four warps scale by the same factor with the cache? Predict and explain.", input: `1 warp with cache: ${fmt(K1.clocks)} clocks; no-cache 1 → 4 speedup: ${x2(S1.clocks / S4.clocks)}`, form: "a 4-warp prediction + the changed constraint",
       figure: () => row(["cache", "1 warp", "2 warps", "4 warps"], [50, 450, 760, 1070], 210, null, 30) +
         row(["32 lines", fmt(K1.clocks), "?", "?"], [50, 450, 760, 1070], 290, [null, null, "#4d7dff", "#4d7dff"], 30) +
         text(50, 415, "Same ball · same core · memory latency 10 clocks · no fetch-ahead", 23, "#9fb3b9") } },
-  { h: "Latency is not always hidden", s: "A second warp can run while another waits, but cannot make two requests use one program-memory port at once.",
-    answer: `No cache models: (${fmt(S1.reads)} + ${storesOf}) × ${slowBy} = ${fmt(model1)} and ${fmt(S1.reads)} × ${slowBy} = ${fmt(model2w)}; measured +${fmt(L1.clocks - S1.clocks)} and +${fmt(L2.clocks - S2.clocks)}. Halving predicts +${fmt((L1.clocks - S1.clocks) / 2)}, ${fmt((L2.clocks - S2.clocks) - (L1.clocks - S1.clocks) / 2)} short: the port still serves ${fmt(S1.reads)} reads. Cache models: (${K2.reads} + ${storesOf}) × ${slowBy} = ${fmt((K2.reads + storesOf) * slowBy)} and (${K2.reads} + ${storesOf / 2}) × ${slowBy} = ${fmt(model2)}; measured +${fmt(KL1.clocks - K1.clocks)} and +${fmt(KL2.clocks - K2.clocks)}. The extra ${fmt(KL2.clocks - K2.clocks - model2)} lie outside the model.`,
-    ex: { task: "When latency doubles, does a second warp halve the added time? Compare cache off and on.", input: `${fmt(S1.reads)} reads, ${storesOf} stores; with cache ${K2.reads} reads; memory 10 → 20 clocks`, form: "four added-clock estimates + the shared constraint",
-      figure: () => row(["build", "1 warp added", "2 warps added"], [50, 590, 1070], 210, null, 28) +
-        row(["no cache", "?", "?"], [50, 590, 1070], 280, [null, "#4d7dff", "#4d7dff"], 28) +
-        row(["32-line cache", "?", "?"], [50, 590, 1070], 350, [null, "#4d7dff", "#4d7dff"], 28) +
-        text(50, 435, "A wait is hidden only when another warp can make progress", 23, "#9fb3b9") } },
+  { h: "Latency behind the cache", s: "A cache removes most program-memory trips, but store waits and cold misses still contend with other work.",
+    answer: `At two warps the measured increase is ${fmt(KL2.clocks - K2.clocks)} clocks. Four warps measure ${fmt(K4slow.clocks - K4.clocks)}, not ${fmt(KL2.clocks - K2.clocks)}. A simple model gives (${K4.reads} cold reads + ${storesOf / 4} stores per warp) × ${slowBy} = ${fmt((K4.reads + storesOf / 4) * slowBy)}; the measured gap from that model is ${fmt(K4slow.clocks - K4.clocks - (K4.reads + storesOf / 4) * slowBy)} clocks.`,
+    ex: { task: "Does adding warps eliminate the cost of slower memory behind the cache?", input: `${K4.reads} cold reads; ${storesOf} stores; memory 10 → 20 clocks; 4 warps`, form: "added clocks + a model and its gap",
+      figure: () => row(["cache on", "memory 10", "memory 20", "added"], [50, 500, 870, 1200], 210, null, 27) +
+        row(["4 warps", fmt(K4.clocks), "?", "?"], [50, 500, 870, 1200], 290, [null, null, "#4d7dff", "#4d7dff"], 27) +
+        text(50, 415, "Compare the 2-warp latency result from G2 · no fetch-ahead", 23, "#9fb3b9") } },
   { h: "Choose the next resource", s: "More resident warps and a cache spend different hardware resources. The better choice depends on the bottleneck, not warp count alone.",
-    answer: `Two warps with the cache finish in ${fmt(K2.clocks)} clocks; four without it take ${fmt(S4.clocks)}, ${fmt(S4.clocks - K2.clocks)} clocks more (${x2(S4.clocks / K2.clocks)} slower). Four uncached warps do not beat two cached warps: their ${fmt(S4.reads)} serialized reads keep the port busy, versus ${K2.reads} cached reads. This compares this workload, not hardware area or every GPU.`,
-    ex: { task: "Choose: four warps without a cache, or two with one. Which finishes first?", input: "One core; memory latency 10 clocks; same ball; no fetch-ahead", form: "a choice + its bottleneck and measured gap",
+    answer: `At latency 15, two cached warps finish in ${fmt(K2mid.clocks)} clocks and four uncached warps in ${fmt(S4mid.clocks)}, ${fmt(S4mid.clocks - K2mid.clocks)} more (${x2(S4mid.clocks / K2mid.clocks)} slower). The uncached run serves ${fmt(S4mid.reads)} serialized reads, versus ${K2mid.reads} with the cache. This is one workload, not a hardware-area comparison.`,
+    ex: { task: "Choose: four warps without a cache, or two with one. Which finishes first?", input: "One core; memory latency 15 clocks; same ball; no fetch-ahead", form: "a choice + its bottleneck and measured gap",
       figure: () => row(["configuration", "clocks", "program reads"], [50, 780, 1110], 210, null, 28) +
         row(["4 warps, no cache", "?", "?"], [50, 780, 1110], 280, [null, "#4d7dff", "#4d7dff"], 28) +
         row(["2 warps, 32-line cache", "?", "?"], [50, 780, 1110], 350, [null, "#4d7dff", "#4d7dff"], 28) +
