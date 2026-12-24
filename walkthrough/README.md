@@ -39,6 +39,8 @@ make -C walkthrough run
 <!-- Prompt: say that `make -C walkthrough/trace sweep` also builds tiny-gpu's design on 2 cores (CORES=2 DIV=0), which module G1 quotes, and that prep_run.py writes mandelbrot.json, each pixel's loop count from programs/divergent/mandelbrot, which module G3 quotes. -->
 <!-- Prompt: say that LAT=<clocks> on `make -C walkthrough/trace` reruns a build with slower or faster memory and writes ball_<design>_lat<clocks>.json, which module G5 quotes for 20. -->
 
+<!-- Prompt: describe run_limits.json and `make -C walkthrough limits`: the tumour classifier on rtl/ for 1, 2 and 4 warps, 2, 4 and 8 data channels and memory at 0, 10, 15 and 20 clocks, plus tiny-gpu's and the two-warps builds, which module G7 quotes. -->
+
 ### The layouts
 
 The layouts are built from [tt-beyond-tinygpu](https://github.com/Feranno/tt-beyond-tinygpu) by Tiny Tapeout's GitHub Actions flow, on SkyWater's 130 nm process. `main` is tiny-gpu's design and `two-warps` is the build in the walkthrough.

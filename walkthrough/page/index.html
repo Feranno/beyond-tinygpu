@@ -15,6 +15,8 @@
   - assets/run_warps.json: clocks of the ball for 1, 2 and 4 warps with and without the cache, memory at 10, 15 and 20 clocks,
     and for tiny-gpu's design on 2 cores (trace/ sweep, then prep_run.py)
   - assets/mandelbrot.json: each pixel's loop count in the early-exit Mandelbrot of programs/divergent (prep_run.py)
+  - assets/run_limits.json: clocks of the tumour classifier (programs/runs/cancer) for 1, 2 and 4 warps, 2, 4 and 8 data
+    channels, memory at 0, 10, 15 and 20 clocks, plus tiny-gpu's and the two-warps builds (limits.py)
 
   Modules. The 40 steps are grouped into modules (MODULES in the script); each step is unchanged and sits in
   exactly one. ?module=<id> opens a module, ?module=<id>&step=k its k-th step, and ?step=N alone still opens
@@ -274,7 +276,7 @@ const $ = (id) => document.getElementById(id);
 const fitFrame = () => { const s = Math.min(innerWidth / FW, innerHeight / FH); $("frame").style.transform = `scale(${s}) translate(-50%, -50%)`; };
 fitFrame(); addEventListener("resize", fitFrame);
 const J = async (u) => (await fetch(u)).json();
-const [SEC, REGS, PARTS, HI, HI2, RUN, PBOX, TINY, DIV, CACHE, PIPE, FA, WARPS_RUN, MANDEL] = await Promise.all(["section", "regs", "parts", "hires", "hires2", "run", "partbox", "run_tiny", "run_divergence", "run_cache", "run_pipeline", "run_fetchahead", "run_warps", "mandelbrot"].map((n) => J(`assets/${n}.json`)));
+const [SEC, REGS, PARTS, HI, HI2, RUN, PBOX, TINY, DIV, CACHE, PIPE, FA, WARPS_RUN, MANDEL, LIMITS] = await Promise.all(["section", "regs", "parts", "hires", "hires2", "run", "partbox", "run_tiny", "run_divergence", "run_cache", "run_pipeline", "run_fetchahead", "run_warps", "mandelbrot", "run_limits"].map((n) => J(`assets/${n}.json`)));
 const W = 1378.16, H = 225.76;
 const [wx0, wy0, wx1, wy1] = SEC.window, WW = wx1 - wx0, WH = wy1 - wy0, YC = SEC.ycut;
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
@@ -1107,6 +1109,59 @@ const G6 = [
         text(50, 435, "Both configurations share one core's execution resources", 23, "#9fb3b9") } },
 ];
 addExercises("Warps", G6);
+// G7: what limits the run once warps and the cache have removed the instruction side. The program is the tumour
+// classifier (169 threads, 10,985 loads and 169 stores), measured on rtl/ by limits.py: a row is
+// [program, warps, data channels, memory latency, clocks, build]. The ball is left out on purpose: M0 to G6 already
+// reveal its measurements, and no G7 answer repeats one. What those modules reveal, so no answer here may reuse it:
+// the ball's 30,849 / 31,809 / 15,238 / 9,416 / 4,907 clocks; its port-held clocks, reads and warp-sweep rows at memory
+// 10, 15 and 20 (G2, G6); the 6.3x speedup (M0). Step 40 (kept) reveals the classifier's 11,154 requests and 27,885-clock
+// floor, so exercises take those as inputs and never as answers.
+const lim = (warps, ch, lat) => {
+  const r = LIMITS.find((x) => x[1] === warps && x[2] === ch && x[3] === lat && x[5] === "swept");
+  if (!r) throw new Error(`run_limits.json has no ${warps} warps, ${ch} channels, latency ${lat}`);
+  return r[4];
+};
+const build = (name) => LIMITS.find((x) => x[5] === name)[4];
+const REQS = 11154, floorOf = (ch, lat) => REQS * lat / ch;   // loads + stores, each held a channel for lat clocks
+const TINY_CELLS = 7174, TW_CELLS = PARTS.logic_cells;       // the two layouts' logic cells (8-bit chips; the classifier runs on the 32-bit bench)
+const sx = (a, b) => x2(a / b), over = (m, f) => `${fmt(m - f)} (${Math.round((m / f - 1) * 100)}%)`;
+const G7 = [
+  { h: "The data-memory floor", s: "Warps and the cache removed the instruction waits. The classifier's data requests still go through 4 channels, and each holds its channel for the memory latency.",
+    answer: `A request holds a channel 10 clocks, so ${fmt(REQS)} requests over 4 channels need at least ${fmt(floorOf(4, 10))} clocks. Dividing by 4 gives ${fmt(lim(1, 4, 10) / 4)}, below that floor, so it cannot happen. RTL measures ${fmt(lim(4, 4, 10))} (${sx(lim(1, 4, 10), lim(4, 4, 10))}), ${over(lim(4, 4, 10), floorOf(4, 10))} above the floor; two warps already reach ${fmt(lim(2, 4, 10))}. With memory at 0 clocks the same four warps run ${sx(lim(1, 4, 0), lim(4, 4, 0))} faster.`,
+    ex: { task: "Predict the clocks for 4 warps. What stops them dividing the 1-warp run by 4?", input: `1 warp: ${fmt(lim(1, 4, 10))} clocks; ${fmt(REQS)} loads and stores; 4 data channels; memory 10 clocks`, form: "clocks + the limit + its floor",
+      figure: () => row(["warps", "1", "4"], [50, 590, 1070], 210, null, 30) +
+        row(["clocks", fmt(lim(1, 4, 10)), "?"], [50, 590, 1070], 290, [null, null, "#4d7dff"], 30) +
+        text(50, 415, "Tumour classifier · two cores · divergence on · 32-line cache · 4 data channels · memory 10 clocks", 23, "#9fb3b9") } },
+  { h: "Fewer channels", s: "At 2 channels each request still holds its channel for the same time, but the floor doubles. Warps only help if they find a free channel.",
+    answer: `With 2 channels the floor is ${fmt(floorOf(2, 10))}. Two warps measure ${fmt(lim(2, 2, 10))}, ${over(lim(2, 2, 10), floorOf(2, 10))} above it. Four warps measure ${fmt(lim(4, 2, 10))}: ${fmt(lim(4, 2, 10) - lim(2, 2, 10))} clocks slower, not faster. The channels, not the warps, set the time here. With memory at 0 clocks the same step saves ${fmt(lim(2, 2, 0) - lim(4, 2, 0))}.`,
+    ex: { task: "With 2 channels, how many clocks do 4 warps save over 2?", input: `2 channels; memory 10: 2 warps ${fmt(lim(2, 2, 10))} clocks. At memory 0, 2 → 4 warps: ${fmt(lim(2, 2, 0))} → ${fmt(lim(4, 2, 0))}`, form: "a clock count + why",
+      figure: () => row(["2 channels", "2 warps", "4 warps"], [50, 590, 1070], 210, null, 30) +
+        row(["memory 10", fmt(lim(2, 2, 10)), "?"], [50, 590, 1070], 290, [null, null, "#4d7dff"], 30) +
+        text(50, 415, "Same program · two cores · 32-line cache · only the channels differ from exercise 1", 23, "#9fb3b9") } },
+  { h: "Do warps hide data latency?", s: "Warps overlap one warp's wait with another's work. That works only while a channel is free to take the next request.",
+    answer: `Memory 10 → 20 clocks at 8 channels adds ${fmt(lim(1, 8, 20) - lim(1, 8, 10))} clocks to 1 warp (to ${fmt(lim(1, 8, 20))}) and ${fmt(lim(4, 8, 20) - lim(4, 8, 10))} to 4 warps (to ${fmt(lim(4, 8, 20))}): no fewer. The floor rises ${fmt(floorOf(8, 20) - floorOf(8, 10))}, and four warps end ${over(lim(4, 8, 20), floorOf(8, 20))} above the new floor of ${fmt(floorOf(8, 20))}. Once the channels are the limit, warps shorten the run but not its response to latency.`,
+    ex: { task: "Memory slows from 10 to 20 clocks. Does 4 warps lose fewer clocks than 1 warp?", input: `8 channels; 1 warp: ${fmt(lim(1, 8, 10))} clocks; 4 warps: ${fmt(lim(4, 8, 10))} clocks; floor ${fmt(floorOf(8, 10))}`, form: "clocks lost by each + the reason",
+      figure: () => row(["8 channels", "memory 10", "memory 20", "lost"], [50, 500, 870, 1200], 210, null, 27) +
+        row(["1 warp", fmt(lim(1, 8, 10)), "?", "?"], [50, 500, 870, 1200], 280, [null, null, "#4d7dff", "#4d7dff"], 27) +
+        row(["4 warps", fmt(lim(4, 8, 10)), "?", "?"], [50, 500, 870, 1200], 350, [null, null, "#4d7dff", "#4d7dff"], 27) +
+        text(50, 435, "Same classifier · two cores · 32-line cache · no fetch-ahead", 23, "#9fb3b9") } },
+  { h: "Which upgrade first?", s: "Warps and channels each remove one limit. After one is fixed, the other may be the next to bind.",
+    answer: `At memory 15, 2 warps and 4 channels take ${fmt(lim(2, 4, 15))}. More warps give ${fmt(lim(4, 4, 15))} (saves ${fmt(lim(2, 4, 15) - lim(4, 4, 15))}); more channels give ${fmt(lim(2, 8, 15))} (saves ${fmt(lim(2, 4, 15) - lim(2, 8, 15))}). Adding the savings predicts ${fmt(lim(2, 4, 15) - (lim(2, 4, 15) - lim(4, 4, 15)) - (lim(2, 4, 15) - lim(2, 8, 15)))}; both together measure ${fmt(lim(4, 8, 15))}, ${fmt(lim(2, 4, 15) - (lim(2, 4, 15) - lim(4, 4, 15)) - (lim(2, 4, 15) - lim(2, 8, 15)) - lim(4, 8, 15))} fewer than that sum. Each upgrade alone leaves the other limit in place; together they remove both.`,
+    ex: { task: "Choose: 4 warps, 8 channels, or both. Predict the clocks of each.", input: `2 warps, 4 channels, memory 15 clocks: ${fmt(lim(2, 4, 15))} clocks`, form: "three clock counts + which limit is next",
+      figure: () => row(["upgrade", "clocks"], [50, 780], 210, null, 28) +
+        row(["4 warps", "?"], [50, 780], 280, [null, "#4d7dff"], 28) +
+        row(["8 channels", "?"], [50, 780], 350, [null, "#4d7dff"], 28) +
+        row(["both", "?"], [50, 780], 420, [null, "#4d7dff"], 28) },
+  },
+  { h: "What the speed cost", s: "Warps and the cache added logic. The ball showed what they buy when data memory is not the limit; the classifier asks it again when it is.",
+    answer: `On the classifier at memory 10, tiny-gpu's build takes ${fmt(build("tiny"))} clocks and the two-warps build (2 warps, cache, fetch-ahead) ${fmt(build("two-warps"))}: ${sx(build("tiny"), build("two-warps"))}, against ${x2(TINY.clocks / RUN.clocks)} on the ball. The logic grew ${x2(TW_CELLS / TINY_CELLS)} (${fmt(TINY_CELLS)} → ${fmt(TW_CELLS)} cells), so each cell buys ${x2(build("tiny") / build("two-warps") / (TW_CELLS / TINY_CELLS))} the speed. The build is ${over(build("two-warps"), floorOf(4, 10))} above the ${fmt(floorOf(4, 10))}-clock floor, so more warps can save at most ${sx(build("two-warps"), floorOf(4, 10))}; going lower needs more channels. The cells are from the 8-bit chip; the clocks from the 32-bit bench.`,
+    ex: { task: "How much faster is the two-warps build here, and is it worth its cells?", input: `tiny-gpu ${fmt(build("tiny"))} clocks; cells ${fmt(TINY_CELLS)} → ${fmt(TW_CELLS)}; the ball sped up ${x2(TINY.clocks / RUN.clocks)}`, form: "a speedup + speed per cell + the next limit",
+      figure: () => row(["build", "clocks", "cells"], [50, 640, 1010], 210, null, 28) +
+        row(["tiny-gpu", fmt(build("tiny")), fmt(TINY_CELLS)], [50, 640, 1010], 280, null, 28) +
+        row(["two warps", "?", fmt(TW_CELLS)], [50, 640, 1010], 350, [null, "#4d7dff", null], 28) +
+        text(50, 435, "Tumour classifier · memory 10 clocks · cells: the two chips' layouts", 23, "#9fb3b9") } },
+];
+addExercises("Limits and cost", G7);
 STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the step's identity
 // The modules. A step belongs to exactly one, by its number above; titles and intros are drafts.
 const MODULES = [
@@ -1117,7 +1172,7 @@ const MODULES = [
   { id: "g4", title: "Instruction cache", intro: "Predict and measure the cost of fetching instructions.", steps: [41, 42, 43, 44, 25] },
   { id: "g5", title: "Fetch-ahead", intro: `Fetch the next instruction while this one runs: what it hides, what caps the saving, and what a wrong guess costs.`, steps: [59, 60, 61, 62, 26] },
   { id: "g6", title: "Warps", intro: "Measure how resident warps hide waits, where shared resources limit scaling, and how the instruction cache changes the result.", steps: [63, 64, 65, 66, 24, 36, 37, 38] },
-  { id: "g7", title: "", intro: "", steps: [40] },
+  { id: "g7", title: "Limits and cost", intro: "Find what limits the run once warps and the cache have done their work, and what the speed cost in logic.", steps: [67, 68, 69, 70, 71, 40] },
   { id: "r4", title: "", intro: "", steps: [19, 20, 21, 22, 23] },
   { id: "r5", title: "", intro: "", steps: [2, 3, 4, 27, 28, 29] },
   { id: "r6", title: "", intro: "", optional: true, steps: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] },
