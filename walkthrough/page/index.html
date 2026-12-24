@@ -12,6 +12,8 @@
   - assets/part-*.png, parts.json: every placed cell sorted by the part it drives (layout/map.py, layout/parts.py)
   - assets/run.json, run_tiny.json, run_divergence.json, run_cache.json, run_pipeline.json, run_fetchahead.json: every clock of the ball on
     rtl/, one core, memory answering in 10 clocks (trace/, then prep_run.py)
+  - assets/run_warps.json: clocks of the ball for 1, 2 and 4 warps with and without the cache, memory at 10 and 20 clocks
+    (trace/ sweep, then prep_run.py)
 
   Modules. The 40 steps are grouped into modules (MODULES in the script); each step is unchanged and sits in
   exactly one. ?module=<id> opens a module, ?module=<id>&step=k its k-th step, and ?step=N alone still opens
@@ -271,7 +273,7 @@ const $ = (id) => document.getElementById(id);
 const fitFrame = () => { const s = Math.min(innerWidth / FW, innerHeight / FH); $("frame").style.transform = `scale(${s}) translate(-50%, -50%)`; };
 fitFrame(); addEventListener("resize", fitFrame);
 const J = async (u) => (await fetch(u)).json();
-const [SEC, REGS, PARTS, HI, HI2, RUN, PBOX, TINY, DIV, CACHE, PIPE, FA] = await Promise.all(["section", "regs", "parts", "hires", "hires2", "run", "partbox", "run_tiny", "run_divergence", "run_cache", "run_pipeline", "run_fetchahead"].map((n) => J(`assets/${n}.json`)));
+const [SEC, REGS, PARTS, HI, HI2, RUN, PBOX, TINY, DIV, CACHE, PIPE, FA, WARPS_RUN] = await Promise.all(["section", "regs", "parts", "hires", "hires2", "run", "partbox", "run_tiny", "run_divergence", "run_cache", "run_pipeline", "run_fetchahead", "run_warps"].map((n) => J(`assets/${n}.json`)));
 const W = 1378.16, H = 225.76;
 const [wx0, wy0, wx1, wy1] = SEC.window, WW = wx1 - wx0, WH = wy1 - wy0, YC = SEC.ycut;
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
@@ -780,77 +782,65 @@ const G1 = [
 ];
 addExercises("Execution model: SIMT", G1);
 
-// G2 takes M0's numbers as given (the line, 30,720 against 30,849, the clocks by stage, the 129-clock gap) and asks
-// why C is 20 and where the clocks go. Everything comes from TINY and RUN.src except SLOW_MEM: the clocks of the same
-// tiny-gpu run with memory answering in 4 and in 20 clocks, from `make -C walkthrough/trace DESIGN=tiny LAT=4` and
-// `LAT=20`. On those traces FETCH lasts 9 and 25 clocks and a store's WAIT the same, which is what HOPS assumes.
-const MEM_LAT = 10, HOPS = fetch0 - MEM_LAT, SLOW_MEM = [[4, 21537], [20, 46369]];
-const stageRun = Array.from({ length: 8 }, () => [Infinity, 0]);   // shortest and longest run of consecutive clocks one instruction spends in a stage
-{
-  const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1] && a[5] === b[5];
-  let run = 0;
-  TINY.w.forEach((r, i) => {
-    run = same(TINY.w[i - 1], r) ? run + 1 : 1;
-    if (!same(r, TINY.w[i + 1])) { stageRun[r[0]][0] = Math.min(stageRun[r[0]][0], run); stageRun[r[0]][1] = Math.max(stageRun[r[0]][1], run); }
-  });
-}
-const aluClocks = TINY.w.filter((r) => r[0] === 5 && ["CMP", "ADD", "SUB", "MUL", "DIV"].includes(RUN.src[r[1]].split(" ")[0])).length;
-const memWait = inState[S_FETCH] + storeWait, otherClocks = TINY.clocks - memWait - aluClocks;
-const pctOf = (n) => (100 * n / TINY.clocks).toFixed(1) + "%";
-const predictAt = (lat) => N0 * (lat + HOPS + AFTER_FETCH.length) + blocks * (lat + HOPS);   // M0's line, with FETCH and a store's WAIT both lat + HOPS
+// G2 asks which resource limits more warps, not how the stages add up. Its numbers are tiny-gpu's M0 line (C0 clocks an
+// instruction) and the sweep in run_warps.json: the ball with divergence on, 1, 2 or 4 warps, with and without the
+// 32-line cache, memory answering in 10 or 20 clocks (`make -C walkthrough/trace sweep`). A row is
+// [warps, cache lines, latency, clocks, instruction reads program memory answered, clocks it was asked].
+const sweep = (warps, lines, lat) => {
+  const r = WARPS_RUN.find((x) => x[0] === warps && x[1] === lines && x[2] === lat);
+  if (!r) throw new Error(`run_warps.json has no ${warps} warps, ${lines} lines, latency ${lat}`);
+  return { clocks: r[3], reads: r[4], held: r[5] };
+};
+const [S1, S2, S4] = [1, 2, 4].map((w) => sweep(w, 0, 10)), [K1, K2] = [1, 2].map((w) => sweep(w, 32, 10));
+const [L1, L2] = [1, 2].map((w) => sweep(w, 0, 20)), [KL1, KL2] = [1, 2].map((w) => sweep(w, 32, 20));
+if (S1.clocks !== DIV.clocks || K1.clocks !== CACHE.clocks) throw new Error("run_warps.json disagrees with run_divergence.json or run_cache.json");
+const MEM_LAT = 10, MEM_LAT2 = 20, ALU_CLOCKS = 1, HOPS = fetch0 - MEM_LAT;   // HOPS: registers a request or answer crosses besides the memory (G5 uses it); ALU_CLOCKS: EXECUTE is one clock
+const heldPer = S4.held / S4.reads, period = S4.clocks / S4.reads, idlePer = (S4.clocks - S4.held - S4.reads) / S4.reads;
+const gap4 = S4.clocks - S4.held, gapPer = Math.floor(gap4 / S4.reads);
+const x2 = (n) => n.toFixed(2).replace(/0$/, "") + "×";
+const addedLat = (a, b) => b.clocks - a.clocks, storesOf = blocks;                    // one STR per block
+const slowBy = MEM_LAT2 - MEM_LAT, model1 = (S1.reads + storesOf) * slowBy, model2w = S1.reads * slowBy;
+const model2 = K2.reads * slowBy + (storesOf / 2) * slowBy;
+const row = (cells, xs, y, fills, size = 27) => cells.map((v, i) => text(xs[i], y, v, size, fills?.[i] ?? "#f2f7f8")).join("");
 const G2 = [
-  { h: "Which stages wait?", s: "These exercises measure tiny-gpu's design, not the two-warps build above. Two of its six stages can wait: FETCH for the instruction, WAIT for the load-store units.",
-    answer: `FETCH: ${stageRun[S_FETCH][1]} clocks, every time. WAIT: ${stageRun[S_WAIT][0]} clock, except ${stageRun[S_WAIT][1]} at the store. DECODE, REQUEST, EXECUTE and UPDATE: ${stageRun[2][1]} clock each.`,
-    ex: { task: "Which stages can last more than one clock, and how long is the longest run of each?", input: `rtl/ trace, tiny-gpu's design: block ${LANE_EX}'s first two instructions, then its STR`, form: "the stage names + each one's longest run in clocks",
+  { h: "What limits more warps?", s: `A warp's ALUs compute for ${ALU_CLOCKS} of an instruction's ${C0} clocks, so the ALUs look nearly idle. Every warp's fetch, though, goes through one program-memory port.`,
+    answer: `ALUs: ${C0} ÷ ${ALU_CLOCKS} = ${C0} warps. Program memory: ${C0} ÷ ${MEM_LAT} = ${C0 / MEM_LAT} warps by its latency alone, and it runs out first. On rtl/ it holds each request ${heldPer} clocks and, with 4 warps, starts one read every ${period.toFixed(1)}: ${C0} ÷ ${period.toFixed(0)} = ${(C0 / period).toFixed(1)} warps.`,
+    ex: { task: "How many warps can each resource serve? Which runs out first?", input: `C = ${C0} clocks; ALUs busy ${ALU_CLOCKS}; one fetch holds program memory ${MEM_LAT}`, form: "two warp counts + which runs out first",
       figure: () => {
-        const rowsOf = (from, n) => block10.slice(from, from + n), cw = 22;
-        const first = rowsOf(first10, 2 * C0), str = block10.findIndex((r) => r[0] === S_FETCH && r[1] === STR_AT);
-        const store = block10.slice(str, str + fetch0 + 4 + perStore);
-        let b = text(50, 160, `block ${LANE_EX}: its first 2 instructions · one cell per clock`, 21, "#9fb3b9") + strip(first, 50, 172, first.length * cw, 40);
-        b += text(50, 276, `block ${LANE_EX}: STR, the instruction that stores · one cell per clock`, 21, "#9fb3b9") + strip(store, 50, 288, store.length * cw, 40);
-        return b + stageKey(466);
-      } } },
-  { h: `Why a fetch takes ${fetch0} clocks`, s: `Memory answers ${MEM_LAT} clocks after a request. On the way there and back, the request and the answer pass through registers that each hold them for one clock.`,
-    answer: `${MEM_LAT} + ${HOPS} = ${fetch0}: the ${HOPS} boxes besides memory are registers. Memory at ${SLOW_MEM[0][0]} and ${SLOW_MEM[1][0]}: FETCH ${SLOW_MEM[0][0] + HOPS} and ${SLOW_MEM[1][0] + HOPS}. C = ${MEM_LAT} + ${HOPS} + ${AFTER_FETCH.length} = ${C0}.`,
-    ex: { task: `How many of the ${fetch0} FETCH clocks are not the memory's own latency?`, input: `memory answers ${MEM_LAT} clocks after a request (LAT in trace_top.sv); FETCH = ${fetch0} clocks`, form: "a clock count",
-      figure: () => {
-        let b = ARROW_DEFS + text(50, 168, "the path of one fetch: a box that is not memory holds the request or answer for one clock", 21, "#9fb3b9");
-        const path = [["fetcher", "raises valid"], ["controller", "asks memory"], null, ["controller", "returns ready"], ["fetcher", "holds the word"], ["scheduler", "moves to DECODE"]];
-        path.forEach((p, i) => {
-          const x = 50 + i * 262;
-          b += p ? box(x, 200, 240, 76, "#8a9da3", p, 21) : box(x, 200, 240, 76, PCOL.mem, ["program memory", `${MEM_LAT} clocks`], 21);
-          if (i < path.length - 1) b += arrow(x + 240, 238, x + 262, 238);
-        });
-        b += swatch(50, 346, PCOL.mem, "memory: its own latency", 22) + swatch(50, 384, "#8a9da3", "register: holds a value for one clock", 22);
-        b += text(50, 450, `a store's WAIT crosses the same path to data memory: ${stageRun[S_WAIT][1]} clocks in the trace`, 25);
+        const x0 = 300, p = 44;
+        const cells = (y, from, n, color) => Array.from({ length: C0 }, (_, i) => `<rect x="${x0 + i * p}" y="${y}" width="${p - 4}" height="40" fill="${i >= from && i < from + n ? color : "#1b2a31"}"/>`).join("");
+        let b = text(50, 168, `one instruction, one cell per clock (C = ${C0})`, 22, "#9fb3b9");
+        b += text(50, 227, "ALUs", 26) + cells(196, C0 - 2, ALU_CLOCKS, PCOL.alu) + text(x0 + C0 * p + 6, 227, "? warps", 22, "#9fb3b9");
+        b += text(50, 297, "program memory", 26) + cells(266, 0, MEM_LAT, PCOL.mem) + text(x0 + C0 * p + 6, 297, "? warps", 22, "#9fb3b9");
+        b += swatch(x0, 366, PCOL.alu, `EXECUTE: the ALUs compute, ${ALU_CLOCKS} clock`, 23) + swatch(x0, 404, PCOL.mem, `the memory's own ${MEM_LAT} clocks, during FETCH`, 23);
+        b += text(50, 462, "a warp whose fetch finds the port busy waits for the warp ahead of it", 22, "#c9d6da");
         return b;
       } } },
-  { h: "Change the memory, change C", s: `FETCH and the store's WAIT both take the latency plus ${HOPS}, so the one line follows the memory. The bench was rerun with memory at ${SLOW_MEM[0][0]} and ${SLOW_MEM[1][0]} clocks.`,
-    answer: `FETCH ${SLOW_MEM[0][0] + HOPS}, C = ${SLOW_MEM[0][0] + HOPS + AFTER_FETCH.length}, M = ${blocks * (SLOW_MEM[0][0] + HOPS)}: line ${fmt(predictAt(SLOW_MEM[0][0]))}, measured ${fmt(SLOW_MEM[0][1])}, ${SLOW_MEM[0][1] - predictAt(SLOW_MEM[0][0])} more. At ${SLOW_MEM[1][0]} clocks: also ${SLOW_MEM[1][1] - predictAt(SLOW_MEM[1][0])}.`,
-    ex: { task: `Predict the run with memory at ${SLOW_MEM[0][0]} clocks and compare it with the measured ${fmt(SLOW_MEM[0][1])}.`, input: `N = ${fmt(N0)}; FETCH = latency + ${HOPS}; C = FETCH + ${AFTER_FETCH.length}; M = ${blocks} stores × (latency + ${HOPS}); W = 1`, form: "FETCH, C, M, the line's clocks, and the gap",
+  { h: "Four warps, no cache", s: "Four warps share one core. Dividing the run by four assumes the warps never wait on each other; here every fetch goes through the same program-memory port.",
+    answer: `Dividing: ${fmt(S1.clocks / 4)} clocks, 4×. The reads cannot overlap: ${fmt(S1.reads)} × ${heldPer} = ${fmt(S4.held)}. Measured ${fmt(S4.clocks)}, ${x2(S1.clocks / S4.clocks)}. Of the other ${fmt(gap4)}, ${fmt(S4.reads * gapPer)} are ${fmt(S4.reads)} × ${gapPer} (a ready clock and ${gapPer - 1} idle between reads); ${gap4 - S4.reads * gapPer} are outside this model. 2 warps: ${fmt(S2.clocks)}.`,
+    ex: { task: "Predict the clocks for 4 warps, no cache. What limits the speedup?", input: `1 warp: ${fmt(S1.clocks)} clocks; ${fmt(S1.reads)} reads, each holds memory ${heldPer} clocks`, form: "clocks + speedup + the limit",
       figure: () => {
-        const cols = [50, 330, 450, 560, 760, 990, 1230];
-        let b = ["memory", "FETCH", "C", "M", "line", "measured", "gap"].map((h, i) => text(cols[i], 176, h, 21, "#9fb3b9")).join("");
-        [SLOW_MEM[0], [MEM_LAT, TINY.clocks], SLOW_MEM[1]].forEach(([l, m], k) => {
-          const y = 226 + k * 50, line = predictAt(l), asked = k === 0;
-          b += [`${l} clocks`, l + HOPS, l + HOPS + AFTER_FETCH.length, fmt(blocks * (l + HOPS)), fmt(line), fmt(m), m - line].map((v, i) => text(cols[i], y, asked && i > 0 && i !== 5 ? "?" : v, 27, i === 4 ? "#4d7dff" : "#f2f7f8")).join("");
+        const xs = [50, 330, 820, 1150];
+        let b = row(["warps", "clocks ÷ warps", "measured", "speedup"], xs, 176, ["#9fb3b9", "#9fb3b9", "#9fb3b9", "#9fb3b9"], 22);
+        [[1, S1], [2, null], [4, null]].forEach(([w, m], k) => {
+          const y = 232 + k * 52;
+          b += row([w, fmt(S1.clocks / w), m ? fmt(m.clocks) : "?", m ? "1×" : "?"], xs, y, [null, "#4d7dff"]);
         });
-        b += text(50, 376, `line = ${fmt(N0)} × C + ${blocks} × FETCH · gap = measured − line`, 25, "#c9d6da");
-        b += text(50, 462, "blue: the line's prediction · ?: for you to work out · the middle row is the run M0 measured", 20, "#9fb3b9");
+        b += text(50, 408, `program memory: ${fmt(S1.reads)} reads · each holds the port ${heldPer} clocks · ${fmt(S1.held)} clocks`, 25, "#c9d6da");
+        b += text(50, 450, "DIV=1, memory 10 · blue: the divide-by-warps prediction · ?: for you to work out", 20, "#9fb3b9");
         return b;
       } } },
-  { h: "Where the clocks go", s: `Sort every clock of the run by what the core is doing. FETCH is ${fetch0} of each instruction's ${C0} clocks, so most of the run is the core waiting for program memory.`,
-    answer: `${fmt(memWait)} of ${fmt(TINY.clocks)} clocks, ${pctOf(memWait)}: ${fmt(inState[S_FETCH])} FETCH + ${fmt(storeWait)} at the store's WAIT. The ALUs compute in ${fmt(aluClocks)}: ${pctOf(aluClocks)}.`,
-    ex: { task: "What share of the clocks wait for memory, and what share do the ALUs compute in?", input: `${fmt(TINY.clocks)} clocks; ${fmt(inState[S_FETCH])} FETCH; ${fmt(storeWait)} store WAIT; ${fmt(aluClocks)} EXECUTE of CMP, ADD, SUB, MUL, DIV`, form: "two clock counts + two percentages",
+  { h: "Slower memory, same warps", s: `Memory now answers in ${MEM_LAT2} clocks instead of ${MEM_LAT}. Warps exist to hide waits like this, but each wait is only hidden when another warp has work to do.`,
+    answer: `1 warp: (${fmt(S1.reads)} + ${storesOf}) × ${slowBy} = ${fmt(model1)}, measured ${fmt(addedLat(S1, L1))}. 2 warps: not half; the one port still adds ${fmt(S1.reads)} × ${slowBy} = ${fmt(model2w)}, measured ${fmt(addedLat(S2, L2))}. With the cache: ${K2.reads} × ${slowBy} + ${storesOf / 2} stores × ${slowBy} = ${model2}, measured ${addedLat(K2, KL2)}; the other ${addedLat(K2, KL2) - model2} are outside this model.`,
+    ex: { task: `Memory ${MEM_LAT} → ${MEM_LAT2} clocks: how many clocks does each build gain?`, input: `${fmt(S1.reads)} reads + ${storesOf} stores; with the cache, ${K2.reads} reads`, form: "three clock counts",
       figure: () => {
-        const parts = [[inState[S_FETCH], "#4d7dff"], [storeWait, PCOL.mem], [otherClocks, "#53656c"], [aluClocks, PCOL.alu]];
-        let b = text(50, 168, `all ${fmt(TINY.clocks)} clocks, by what the core waits for or does`, 22, "#9fb3b9"), x = 50;
-        parts.forEach(([n, c]) => { const w = 1500 * n / TINY.clocks; b += `<rect x="${x.toFixed(1)}" y="184" width="${Math.max(2, w - 2).toFixed(1)}" height="46" fill="${c}"/>`; x += w; });
-        b += swatch(50, 282, "#4d7dff", `FETCH ${fmt(inState[S_FETCH])}`, 24) + swatch(50, 322, PCOL.mem, `store WAIT ${fmt(storeWait)}`, 24) +
-          swatch(800, 282, PCOL.alu, `ALU computing ${fmt(aluClocks)}`, 24) + swatch(800, 322, "#53656c", `everything else ${fmt(otherClocks)}`, 24);
-        b += text(50, 396, "waiting on memory = FETCH + store WAIT", 28, "#4d7dff");
-        b += text(50, 440, "everything else: DECODE, REQUEST, UPDATE, the other EXECUTEs, one-clock WAITs, DONE, IDLE", 20, "#9fb3b9");
-        b += text(50, 468, "an instruction cache that answers a fetch sooner shrinks the blue bar: module G4", 21, "#c9d6da");
+        const xs = [50, 560, 900, 1250];
+        let b = row(["build", `clocks at ${MEM_LAT}`, `clocks at ${MEM_LAT2}`, "added"], xs, 176, ["#9fb3b9", "#9fb3b9", "#9fb3b9", "#9fb3b9"], 22);
+        [["1 warp", S1], ["2 warps", S2], ["2 warps + cache", K2]].forEach(([n, m], k) => {
+          b += row([n, fmt(m.clocks), "?", "?"], xs, 232 + k * 52, [null, null, "#4d7dff", "#4d7dff"]);
+        });
+        b += text(50, 408, `every wait that nothing hides adds ${MEM_LAT2 - MEM_LAT} clocks · hidden waits add none`, 25, "#c9d6da");
+        b += text(50, 450, "DIV=1 · 2 warps share one program-memory port and split the stores · blue: for you to work out", 20, "#9fb3b9");
         return b;
       } } },
 ];
@@ -1043,10 +1033,10 @@ STEPS.forEach((s, i) => { s.n = i + 1; });   // today's step number, kept as the
 const MODULES = [
   { id: "m0", title: "The whole system", intro: "Follow one launch through the GPU, predict its clocks with one line, and check the line on rtl/.", steps: [1, 45, 46, 47, 48, 30, 39] },
   { id: "g1", title: "Execution model: SIMT", intro: "Many threads, one instruction stream: what a thread computes, what a block shares, and how blocks reach cores.", steps: [49, 50, 51, 52] },
-  { id: "g2", title: "Where the clocks go", intro: `One instruction on the two-warps build, then tiny-gpu's design: why a fetch takes ${fetch0} clocks and where ${fmt(TINY.clocks)} go.`, steps: [31, 32, 33, 34, 35, 53, 54, 55, 56] },
-  { id: "g3", title: "Divergence", intro: `When threads in one block take different branches: who leaves, who waits masked off, and what ${TINY.wrong.length} wrong pixels cost to fix.`, steps: [57, 58, 59, 60] },
+  { id: "g2", title: "Where the clocks go", intro: `Which resource limits more warps, why four warps without a cache give ${x2(S1.clocks / S4.clocks)} and not 4×, and which waits warps hide.`, steps: [31, 32, 33, 34, 35, 53, 54, 55] },
+  { id: "g3", title: "Divergence", intro: `When threads in one block take different branches: who leaves, who waits masked off, and what ${TINY.wrong.length} wrong pixels cost to fix.`, steps: [56, 57, 58, 59] },
   { id: "g4", title: "Instruction cache", intro: "Predict and measure the cost of fetching instructions.", steps: [41, 42, 43, 44, 25] },
-  { id: "g5", title: "Fetch-ahead", intro: `Fetch the next instruction while this one runs: what it hides, what caps the saving, and what a wrong guess costs.`, steps: [61, 62, 63, 64, 26] },
+  { id: "g5", title: "Fetch-ahead", intro: `Fetch the next instruction while this one runs: what it hides, what caps the saving, and what a wrong guess costs.`, steps: [60, 61, 62, 63, 26] },
   { id: "g6", title: "", intro: "", steps: [24, 36, 37, 38] },
   { id: "g7", title: "", intro: "", steps: [40] },
   { id: "r4", title: "", intro: "", steps: [19, 20, 21, 22, 23] },

@@ -1,6 +1,6 @@
 """Records every clock of the ball on one design: each warp's stage, program counter, active threads,
-fetch-ahead, and block, and which warp program memory is reading an instruction for. Run with `make`
-in this folder, then run ../prep_run.py."""
+fetch-ahead, and block, and which warp program memory is reading an instruction for. Run with `make` and
+`make sweep` in this folder, then run ../prep_run.py."""
 import json
 import os
 import sys
@@ -18,9 +18,12 @@ import isa  # noqa: E402
 
 DESIGN = os.environ.get("DESIGN", "tiny")
 TINY = DESIGN == "tiny"
-WARPS = 2 if DESIGN == "two-warps" else 1
+SWEEP = DESIGN == "warps"            # clocks only: no per-clock rows, for the builds G2 compares
+WARPS = 2 if DESIGN == "two-warps" else int(os.environ.get("WARPS", "1")) if SWEEP else 1
+LINES = int(os.environ.get("LINES", "0"))   # instruction cache lines of a sweep build
 LAT = int(os.environ.get("LAT", "10"))   # clocks the memory takes to answer; the committed runs use 10
-OUT = Path(os.environ.get("OUT", HERE / f"ball_{DESIGN.replace('-', '_')}{'' if LAT == 10 else f'_lat{LAT}'}.json"))
+NAME = f"warps_w{WARPS}_c{LINES}" if SWEEP else DESIGN.replace("-", "_")
+OUT = Path(os.environ.get("OUT", HERE / f"ball_{NAME}{'' if LAT == 10 else f'_lat{LAT}'}.json"))
 MATH = {2, 3, 4, 5, 6}                     # CMP ADD SUB MUL DIV: clocks when the ALUs compute
 
 
@@ -69,11 +72,15 @@ async def ball(dut):
     dut.dcr_write_enable.value = 0
     dut.start.value = 1
     rows, prog = [], []
+    held = reads = 0                     # clocks program memory is asked for an instruction; instructions it answered
     while True:
         await RisingEdge(dut.clk)
         await ReadOnly()
         c = val(dut.cycles)
-        if c and (not rows or rows[-1][0] != c):
+        if SWEEP:
+            held += val(dut.pv)
+            reads += val(dut.pr)
+        elif c and (not rows or rows[-1][0] != c):
             rows.append([c, warps(dut)])
             prog.append(reading(dut))
         if val(dut.done):
@@ -81,6 +88,13 @@ async def ball(dut):
     await FallingEdge(dut.clk)
     out = [val(dut.mem.dmem[i], -1) for i in range(256)]
     clocks = val(dut.cycles)
+    if SWEEP:
+        wrong = sum(o != w for o, w in zip(out[:255], want[:255]))
+        OUT.write_text(json.dumps({"warps": WARPS, "lines": LINES, "lat": LAT, "clocks": clocks, "wrong": wrong,
+                                   "reads": reads, "held": held}))
+        dut._log.info(f"ball on {WARPS} warps, {LINES} cache lines, memory at {LAT}: {clocks:,} clocks, {wrong} wrong pixels")
+        assert wrong == 0
+        return
     OUT.write_text(json.dumps({"design": "tiny-gpu" if TINY else DESIGN, "clocks": clocks, "program": program,
                                "out": out, "want": want, "trace": rows, "prog": prog}))
     wrong = sum(o != w for o, w in zip(out[:255], want[:255]))

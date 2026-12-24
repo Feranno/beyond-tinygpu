@@ -35,7 +35,8 @@ The five images are 20 MB, so they aren't in git: `make fetch` downloads them, a
 ```sh
 make -C walkthrough run
 ```
-<!-- Prompt: say that LAT=<clocks> on `make -C walkthrough/trace` reruns a build with slower or faster memory and writes ball_<design>_lat<clocks>.json, which module G2 quotes for 4 and 20. -->
+<!-- Prompt: describe run_warps.json and `make -C walkthrough/trace sweep`: ten clocks-only builds of the ball with 1, 2 and 4 warps, with and without the cache, memory at 10 and 20 clocks, which modules G2 (and G6) quote. -->
+<!-- Prompt: say that LAT=<clocks> on `make -C walkthrough/trace` reruns a build with slower or faster memory and writes ball_<design>_lat<clocks>.json, which module G5 quotes for 20. -->
 
 ### The layouts
 

@@ -6,6 +6,8 @@
 #   make DESIGN=pipeline    per-thread PCs, cache and fetch-ahead
 #   make DESIGN=fetchahead  per-thread PCs and fetch-ahead, no cache
 #   make DESIGN=two-warps   two warps, cache, divergence and fetch-ahead
+#   make DESIGN=warps WARPS=4 LINES=0 LAT=20   clocks only, with divergence: WARPS warps, LINES cache lines, memory at LAT clocks
+#   make sweep              the builds module G2 compares, written to ball_warps_*.json (then run ../prep_run.py)
 #   make DESIGN=tiny LAT=4  memory that answers in 4 clocks instead of 10; writes ball_tiny_lat4.json
 SIM ?= icarus
 TOPLEVEL_LANG = verilog
@@ -15,18 +17,31 @@ TWO_WARPS ?= -Ptrace_top.WARPS=2 -Ptrace_top.ICL=$(ICL) -Ptrace_top.DIV=1 -Ptrac
 ICL ?= 32
 LAT ?= 10
 DESIGNS := tiny divergence cache pipeline fetchahead two-warps
+WARPS ?= 1
+LINES ?= 0
+# warps, cache lines, latency; the ones module G2 quotes
+comma := ,
+SWEEP := 1,0,10 2,0,10 4,0,10 1,32,10 2,32,10 4,32,10 1,0,20 2,0,20 1,32,20 2,32,20
 
 ifeq ($(DESIGN),both)
+.PHONY: all sweep
 all:
 	$(foreach design,$(DESIGNS),$(MAKE) DESIGN=$(design) && ) true
+sweep:
+	rm -f ball_warps_*.json
+	$(foreach s,$(SWEEP),$(MAKE) DESIGN=warps WARPS=$(word 1,$(subst $(comma), ,$(s))) LINES=$(word 2,$(subst $(comma), ,$(s))) LAT=$(word 3,$(subst $(comma), ,$(s))) && ) true
 else
 VERILOG_SOURCES = $(RTL)/gpu_pkg.sv $(filter-out $(RTL)/gpu_pkg.sv,$(wildcard $(RTL)/*.sv)) fixed_memory.sv trace_top.sv
 COCOTB_TOPLEVEL     = trace_top
 COCOTB_TEST_MODULES = trace
 SIM_BUILD           = sim_build/$(DESIGN)$(if $(filter-out 10,$(LAT)),-lat$(LAT))
 COMPILE_ARGS += -g2012 -Ptrace_top.LAT=$(LAT)
-ifeq ($(filter $(DESIGN),$(DESIGNS)),)
+ifeq ($(filter $(DESIGN),$(DESIGNS) warps),)
 $(error Unknown DESIGN=$(DESIGN))
+endif
+ifeq ($(DESIGN),warps)
+COMPILE_ARGS += -Ptrace_top.WARPS=$(WARPS) -Ptrace_top.ICL=$(LINES) -Ptrace_top.DIV=1
+SIM_BUILD = sim_build/warps-w$(WARPS)-c$(LINES)-lat$(LAT)
 endif
 ifeq ($(DESIGN),divergence)
 COMPILE_ARGS += -Ptrace_top.DIV=1
