@@ -1130,7 +1130,7 @@ const floorOf = (ch, lat) => REQS * lat / ch, HANDSHAKE = 3, chanOf = (ch, lat) 
 const TINY_CELLS = 7174, TW_CELLS = PARTS.logic_cells;       // the two layouts' logic cells (8-bit chips; the classifier runs on the 32-bit bench)
 const sx = (a, b) => x2(a / b), over = (m, f) => `${fmt(m - f)} (${Math.round((m / f - 1) * 100)}%)`;
 const G7 = [
-  { h: "The data-memory floor", s: "Warps and the cache removed the instruction waits. The classifier's data requests still go through 4 channels, and each holds its channel for the memory latency.",
+  { h: "The data-memory floor", s: "Warps and the cache removed the instruction waits. The classifier's data requests still go through 4 channels, and each holds its channel for the memory latency plus a short handshake.",
     answer: `Step 40's bound counts only memory's 10 clocks: ${fmt(REQS)} × 10 ÷ 4 = ${fmt(floorOf(4, 10))}. A request holds its channel ${10 + HANDSHAKE} clocks (a claim, ${10 + 1} waiting, a response), so the channels need ${fmt(chanOf(4, 10))}. Dividing by 4 gives ${fmt(lim(1, 4, 10) / 4)}, below both. RTL measures ${fmt(lim(4, 4, 10))} (${sx(lim(1, 4, 10), lim(4, 4, 10))}), ${over(lim(4, 4, 10), chanOf(4, 10))} above the channel bound; two warps already reach ${fmt(lim(2, 4, 10))}. At memory 0, 4 warps run ${sx(lim(1, 4, 0), lim(4, 4, 0))} faster than 1 warp.`,
     ex: { task: "Predict the clocks for 4 warps. What stops them dividing the 1-warp run by 4?", input: `1 warp: ${fmt(lim(1, 4, 10))} clocks; ${fmt(REQS)} loads and stores; 4 data channels; memory 10 clocks`, form: "clocks + the limit + its bound",
       figure: () => row(["warps", "1", "4"], [50, 590, 1070], 210, null, 30) +
