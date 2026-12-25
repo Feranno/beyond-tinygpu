@@ -4,7 +4,8 @@ Writes page/assets/run_limits.json. Run it from anywhere:  python3 walkthrough/l
 Each row is [program, warps, data channels, memory latency, clocks, design], design being "swept" (divergence on,
 32-line cache) or one of the two chips' own builds. Every run is checked: the classifier must reproduce its saved
 output words or the script stops. The ball is left out: modules M0 to G6 already show every ball measurement. The bench is programs/tb.sv, whose memory rules
-match trace/fixed_memory.sv: LAT is the clocks a request takes to answer."""
+match trace/fixed_memory.sv: LAT is the clocks memory takes to answer; rtl/mem_controller.sv
+holds a channel LAT + 3 clocks per request (claim, LAT + 1 waiting, respond)."""
 import json
 import sys
 import tempfile
