@@ -10,11 +10,14 @@ Per clock: each warp's [stage, pc, active lanes, fetch-ahead state, fetch-ahead 
   alu    running count of lane-clocks the ALUs spent on math (CMP ADD SUB MUL DIV in EXECUTE)
 
 run_warps.json is the clocks-only sweep (`make -C walkthrough/trace sweep`): one row per build, with divergence on,
-  [warps, cache lines, memory latency, clocks, instruction reads program memory answered, clocks it was asked]"""
+  [warps, cache lines, memory latency, clocks, instruction reads program memory answered, clocks it was asked, cores, diverge]
+  Every row but the last keeps a PC per thread (diverge 1) on one core; the last is tiny-gpu's design on two cores.
+mandelbrot.json is the per-pixel loop count of the early-exit Mandelbrot saved in programs/divergent/mandelbrot/launch01"""
 import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
 TRACE, ASSETS = HERE / "trace", HERE / "page" / "assets"
 MATH = {2, 3, 4, 5, 6}
 STR_PC = 23
@@ -87,13 +90,22 @@ def tiny():
 def warps_sweep():
     rows = [json.loads(f.read_text()) for f in sorted(TRACE.glob("ball_warps_w*.json"))]
     assert rows, "run `make -C walkthrough/trace sweep` first"
-    assert all(r["wrong"] == 0 for r in rows)
-    rows.sort(key=lambda r: (r["lat"], r["lines"] > 0, r["warps"]))
-    return [[r[k] for k in ("warps", "lines", "lat", "clocks", "reads", "held")] for r in rows]
+    assert all(r["wrong"] == 0 for r in rows if r["div"]), "a build with a PC per thread drew a pixel wrong"
+    rows.sort(key=lambda r: (r["cores"], -r["div"], r["lat"], r["lines"] > 0, r["warps"]))
+    return [[r[k] for k in ("warps", "lines", "lat", "clocks", "reads", "held", "cores", "div")] for r in rows]
+
+
+def mandelbrot():
+    """Each pixel's count: the program adds 1 to it every round the pixel has not escaped, up to 24 rounds."""
+    d = ROOT / "programs" / "divergent" / "mandelbrot" / "launch01"
+    base = int(d.joinpath("input.hex").read_text().split()[1], 16)       # input word 1: where the program stores pixel 0
+    threads = json.loads(d.joinpath("run.json").read_text())["threads"]
+    return [int(w, 16) for w in d.joinpath("output.hex").read_text().split()[base:base + threads]]
 
 
 if __name__ == "__main__":
     (ASSETS / "run_warps.json").write_text(json.dumps(warps_sweep(), separators=(",", ":")))
+    (ASSETS / "mandelbrot.json").write_text(json.dumps(mandelbrot(), separators=(",", ":")))
     for name, data in (("run.json", extended("two_warps", 2)), ("run_tiny.json", tiny()),
                        *((f"run_{design}.json", extended(design, 1)) for design in ("divergence", "cache", "pipeline", "fetchahead"))):
         (ASSETS / name).write_text(json.dumps(data, separators=(",", ":")))
