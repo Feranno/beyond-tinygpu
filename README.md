@@ -114,15 +114,17 @@ Each feature is a switch on `gpu.sv`, built in `rtl/sm.sv` and `rtl/icache.sv`:
 
 `python3 programs/beyond.py` measures the first three on all nine programs. Each row adds one change to the row above:
 
-| Mandelbrot | Clocks, latency 0 | ALUs busy | Clocks, latency 10 | ALUs busy |
+| The ball | Clocks, latency 0 | ALUs busy | Clocks, latency 10 | ALUs busy |
 |---|---|---|---|---|
-| tiny-gpu's design | 2,659,828 | 7.9% | 6,880,043 | 3.1% |
-| + instruction cache | 2,399,485 | 8.8% | 2,534,089 | 8.3% |
-| + divergence | 2,399,485 | 8.8% | 2,534,089 | 8.3% |
-| + 2 warps | 1,199,827 | 17.6% | 1,272,201 | 16.6% |
-| + 4 warps | 603,789 | 34.9% | 654,522 | 32.2% |
+| tiny-gpu's design | 7,811 | 5.8% | 19,854 | 2.3% |
+| + instruction cache | 7,068 | 6.4% | 7,727 | 5.8% |
+| + divergence | 7,215 | 6.2% | 7,871 | 5.7% |
+| + 2 warps | 3,683 | 12.2% | 4,204 | 10.7% |
+| + 4 warps | 1,906 | 23.6% | 2,379 | 18.9% |
 
-Together they run Mandelbrot 4.4 times faster at latency 0, and 10.5 times faster at latency 10.
+These rows run the ball's 255 threads (`kernels/ball.asm`) on 2 cores with 4 ALUs each, measured by `python3 programs/ball_breakdown.py`. The first two rows get 46 pixels wrong, because the ball's one branch needs divergence. Every row after that draws every pixel right. Divergence costs 147 clocks at latency 0 and 144 at latency 10, and the ball needs it to be correct.
+
+Together they run the ball 4.1 times faster at latency 0, and 8.3 times faster at latency 10.
 
 ## Instruction cache
 
