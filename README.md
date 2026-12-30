@@ -243,7 +243,7 @@ The nine programs are described in [How we know the numbers are right](#how-we-k
 
 **The fix.** A warp copies only what holds a block's place in the program: registers, program counters, load-store units, a fetcher and a decoder. Several blocks live in a core at once, and each clock one warp that is ready to execute gets the shared ALUs, picked round-robin (`rtl/sm.sv`).
 
-**What it bought.** At latency 0, two warps about halve the clocks on eight of the nine programs, and four warps cut them by 3.8 to 4.4 times. XTEA does not speed up: its 8 threads make one block per core, so the extra warp slots have nothing to run.
+**What it bought.** At latency 0, compared with one warp, two warps halve the clocks on eight of the nine programs, and four warps cut them by 3.5 to 4 times. XTEA does not speed up: its 8 threads make one block per core, so the extra warp slots have nothing to run.
 
 **What it costs.** Warps cost storage and no arithmetic. In the 32-bit build each warp adds 2,048 bits of registers (4 threads × 16 registers × 32 bits) for the same 4 ALUs.
 
