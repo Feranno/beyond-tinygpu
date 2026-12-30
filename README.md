@@ -2,28 +2,20 @@
 
 A small GPU in SystemVerilog that rebuilds [tiny-gpu](https://github.com/adam-maj/tiny-gpu)'s design, adds four of the features it leaves out (an instruction cache, branch divergence, warps and pipelining), and measures what each one buys.
 
-[![The two-warps layout, coloured by layer](docs/img/walkthrough.jpg)](https://feranno.github.io/projects/beyond-tinygpu/step/)
-
-The picture is the two-warps build as a chip layout. Click it for the [step-through](https://feranno.github.io/projects/beyond-tinygpu/step/), which starts at that layout, goes down to one transistor, comes back up to the GPU's parts, and runs a 25-instruction shader through them clock by clock.
-
 ### Table of contents
 
 - [Overview](#overview)
 - [Architecture](#architecture)
-  - [GPU](#gpu)
-  - [Memory](#memory)
-  - [Core](#core)
-- [ISA](#isa)
-- [Execution](#execution)
-  - [Core](#core-1)
-  - [Thread](#thread)
 - [The four features](#the-four-features)
+  - [Instruction cache](#instruction-cache)
+  - [Divergence](#divergence)
+  - [Warps](#warps)
+  - [Pipelining](#pipelining)
 - [Where it stops](#where-it-stops)
 - [How we know the numbers are right](#how-we-know-the-numbers-are-right)
 - [Fabrication](#fabrication)
-- [Simulation](#simulation)
+- [Reproducing the numbers](#reproducing-the-numbers)
 - [Next steps](#next-steps)
-- [What's in the repo](#whats-in-the-repo)
 - [References](#references)
 
 # Overview
@@ -40,65 +32,17 @@ On tiny-gpu's design, the ALUs do arithmetic in 2 to 3% of clocks when memory ta
 | + 2 warps | 1,272,201 | 16.6% |
 | + 4 warps | 654,522 | 32.2% |
 
-Divergence adds no speed on Mandelbrot, because its branches already converge. It exists so that programs whose threads take different sides of a branch get the right answer. [The four features](#the-four-features) shows one that does.
+Divergence adds no speed on Mandelbrot, because its branches already converge. It exists so that programs whose threads take different sides of a branch get the right answer. [Divergence](#divergence) shows one that does.
 
-**What to know first.** Read [tiny-gpu's README](https://github.com/adam-maj/tiny-gpu) first. This one reuses its architecture and its instruction set, and spends its words on what is new. You should know what a clock cycle is and what an ALU does. Assembly is explained as it appears. For how a production NVIDIA GPU is organised, Branch Education's video is a good overview (Branch Education, 2024).
-
-**How to read this.** The README goes top-down. [Architecture](#architecture) covers the whole GPU, then memory, then one core. [ISA](#isa) lists the instructions. [Execution](#execution) follows one instruction through the core, then one thread through a whole kernel. [The four features](#the-four-features) adds each feature as a switch on the GPU and measures it. [Fabrication](#fabrication) says what two of the builds cost in chip area.
+**What to know first.** This README covers only what beyond-tinygpu adds. It keeps tiny-gpu's GPU, core and 11-instruction ISA, so read [tiny-gpu's README](https://github.com/adam-maj/tiny-gpu) first; [docs/reference.md](docs/reference.md) has the encoding and every parameter. For how a production NVIDIA GPU is organised, Branch Education's video is a good overview (Branch Education, 2024).
 
 **Two words used throughout.** *Latency* is how many extra clocks memory takes to answer: *latency 0* answers at once, *latency 10* adds 10 clocks, which is closer to a real chip. *ALU utilization* is the share of ALU-clocks spent on arithmetic.
 
+The [step-through](https://feranno.github.io/projects/beyond-tinygpu/step/) runs the ball kernel from [Divergence](#divergence) through the two-warps build clock by clock, on that build's chip layout.
+
 # Architecture
 
-![beyond-tinygpu architecture](docs/img/architecture.svg)
-
-The left column of the diagram is the whole GPU above the off-chip memory it talks to. The right column is the inside of one core.
-
-## GPU
-
-The GPU runs one kernel at a time. To launch one, the host does four things:
-
-1. Load program memory with the kernel's instructions.
-2. Load data memory with the kernel's data.
-3. Write the thread count into the device control register.
-4. Hold `start` high until the GPU raises `done`.
-
-The parts of the GPU:
-
-- **Device control register.** Holds the thread count the host wrote.
-- **Dispatcher.** Cuts the threads into **blocks** of four and hands each block to a free core. 10 threads become blocks of 4, 4 and 2. When every block has finished, it raises `done`.
-- **Cores.** 2 by default. Each runs one block at a time.
-- **Memory controllers.** One for program memory and one for data memory.
-
-![Threads, blocks and cores](docs/img/blocks.svg)
-
-This repo keeps tiny-gpu's architecture and its 11-instruction ISA, with the same opcodes. Like tiny-gpu, it has no graphics hardware, no data caches and no shared memory.
-
-## Memory
-
-The GPU talks to an external program memory and an external data memory. Every request uses a **valid/ready handshake**: the asker holds `valid` and the address, and memory raises `ready` for one clock when it is done.
-
-![The valid/ready handshake](docs/img/handshake.svg)
-
-More threads ask for memory than memory can answer at once. Eight threads share four data channels, and both cores share one program channel. The **memory controllers** queue the requests, give each channel to one requester at a time, and send the reply back to whoever asked. The lower-numbered requester wins a tie.
-
-By default, data memory holds 256 words of 8 bits and program memory holds 256 instructions of 16 bits. The nine programs use a 32-bit build with 16-bit addresses. The [reference](docs/reference.md) lists every parameter.
-
-## Core
-
-Each core runs one block of four threads. One scheduler, one fetcher and one decoder serve the whole block. Each thread has its own register file, ALU, load-store unit and program counter. The shared parts are why the threads move together. The per-thread parts are why they hold different numbers.
-
-- **Scheduler** (`rtl/scheduler.sv`). Steps the block through six stages, one instruction at a time. [Execution](#core-1) walks through them.
-- **Fetcher** (`rtl/fetcher.sv`). Reads the instruction at the current program counter from program memory.
-- **Decoder** (`rtl/decoder.sv`). Turns the instruction into control signals.
-- **Register file** (`rtl/registers.sv`). 16 registers per thread. R0 to R12 are free to read and write. R13 to R15 are read-only and tell the thread who it is: `%blockIdx`, `%blockDim` and `%threadIdx`. A kernel finds its own element as `blockIdx × blockDim + threadIdx`.
-- **ALU** (`rtl/alu.sv`). Does `ADD`, `SUB`, `MUL` and `DIV`, and `CMP`, which sets the `NZP` flags (negative, zero, positive) that a later branch reads.
-- **Load-store unit** (`rtl/lsu.sv`). Sends `LDR` and `STR` to data memory and waits for the handshake.
-- **Program counter** (`rtl/pc.sv`). Holds the next instruction's address and the `NZP` flags. It adds 1 after each instruction, and jumps when a `BRnzp` matches.
-
-On a branch, tiny-gpu's design follows thread 0's program counter, assuming every thread lands on the same line. When they don't, the others silently compute the wrong thing. That assumption is the first thing to go in [The four features](#the-four-features).
-
-**What this repo adds to the core.** The core above is `rtl/core.sv`, and it is a copy of tiny-gpu's design. The four features live in `rtl/sm.sv` and `rtl/icache.sv`, behind four parameters on `gpu.sv`. With all four off, `gpu.sv` builds `core.sv`, and `sm.sv` behaves clock for clock like it on the nine programs.
+The four features are parameters on `rtl/gpu.sv`. With all four off, `gpu.sv` builds `rtl/core.sv`, a copy of tiny-gpu's core. With any of them on, it builds `rtl/sm.sv`, the extended core drawn below.
 
 | Feature | Parameter | Built in |
 |---|---|---|
@@ -107,75 +51,54 @@ On a branch, tiny-gpu's design follows thread 0's program counter, assuming ever
 | Warps | `WARPS` | `rtl/sm.sv` |
 | Pipelining | `PIPELINE` | `rtl/sm.sv` |
 
-# ISA
+![The extended core: an instruction cache shared by two warps, each warp with its own fetcher, decoder, scheduler and four threads, and four ALUs between the warps that they share](docs/img/sm.svg)
 
-Instructions are 16 bits wide, with the opcode in bits 15 to 12. The 11 instructions:
+Every part of the GPU belongs to one thread, one warp, one core or the whole GPU. The level sets how many copies of a part the chip holds, and which work can overlap.
 
-| Opcode | Mnemonic | What it does |
+| Level | Parts | What the features change |
 |---|---|---|
-| `0001` | `BRnzp` | Jump to a line if the `NZP` flags match the instruction's `nzp` bits. This is how loops and `if` statements work. |
-| `0010` | `CMP` | Compare two registers and set `NZP`. |
-| `0011` | `ADD` | `rd = rs + rt` |
-| `0100` | `SUB` | `rd = rs - rt` |
-| `0101` | `MUL` | `rd = rs * rt`, low bits |
-| `0110` | `DIV` | `rd = rs / rt`, all ones if `rt` is 0 |
-| `0111` | `LDR` | `rd = mem[rs]` |
-| `1000` | `STR` | `mem[rs] = rt` |
-| `1001` | `CONST` | `rd = imm8` |
-| `1111` | `RET` | This thread is done. |
+| Each thread | registers, load-store unit, program counter | With divergence, each thread's program counter decides which line it runs next. |
+| Each warp | fetcher, decoder, scheduler stage, fetch-ahead register | Warps copy these. Pipelining adds the fetch-ahead register. |
+| Each core | 4 ALUs, instruction cache | The warps share the ALUs. The cache is new. |
+| The GPU | dispatcher, program and data memory controllers | The dispatcher gets one slot per warp. |
 
-Arithmetic is unsigned and wraps at the data width. `CMP` compares unsigned too. `NOP` (`0000`) exists and does nothing. The [reference](docs/reference.md) has the bit layout of every instruction and the full parameter list.
+A launch runs like this. The dispatcher sees `cores × warps` slots and hands each free slot one block of four threads, so 2 cores with 4 warps hold 8 blocks at once. Each warp steps its block through tiny-gpu's six stages on its own: `FETCH`, `DECODE`, `REQUEST`, `WAIT`, `EXECUTE` and `UPDATE`. The warps of a core overlap in every stage except `EXECUTE`, where the 4 ALUs take one warp per clock. Each warp's fetches go through its core's instruction cache, and only misses reach the program memory controller, which both cores share. Every thread's loads and stores go to the data memory controller's 4 channels, which every warp on the GPU shares.
 
-The assembler is `asm/assembler.py`. Kernels in `kernels/` are written in its syntax, with `;` starting a comment and `NAME:` marking a line to branch to.
+Inside a warp, the threads still run one instruction at a time, together. With divergence, the warp runs the lowest program counter among its threads and masks off the rest. With pipelining, the warp's fetcher reads the next line while the current instruction runs.
 
-# Execution
+# The four features
 
-## Core
+On tiny-gpu's design each instruction takes 10 clocks at latency 0 (a load takes 14), and the ALUs work in one of them. `FETCH` takes 5 of the 10, the round trip through the program memory controller's handshake. The other five stages take one clock each. At latency 10 `FETCH` takes 15 clocks on one core. _Most of a core's clocks go to getting ready to compute._
 
-The scheduler steps each instruction through six stages, each finished before the next starts:
+`python3 programs/beyond.py` measures the first three on all nine programs. The ball is measured by `python3 programs/ball_breakdown.py`, on 2 cores with 4 ALUs each. Each row adds one change to the row above:
 
-![The six stages](docs/img/stages.svg)
+| The ball | Clocks, latency 0 | ALUs busy | Clocks, latency 10 | ALUs busy |
+|---|---|---|---|---|
+| tiny-gpu's design | 7,811 | 5.8% | 19,854 | 2.3% |
+| + instruction cache | 7,068 | 6.4% | 7,727 | 5.8% |
+| + divergence | 7,215 | 6.2% | 7,871 | 5.7% |
+| + 2 warps | 3,683 | 12.2% | 4,204 | 10.7% |
+| + 4 warps | 1,906 | 23.6% | 2,379 | 18.9% |
 
-1. `FETCH`: the fetcher reads the instruction from program memory.
-2. `DECODE`: the decoder turns it into control signals.
-3. `REQUEST`: each thread reads its registers and starts any load or store.
-4. `WAIT`: the core waits until every thread's memory access is finished.
-5. `EXECUTE`: the ALUs compute.
-6. `UPDATE`: each thread writes its result and its `NZP` flags, and the core picks the next instruction.
+The first two rows get 46 pixels wrong, because the ball's one branch needs divergence. Every row after that draws every pixel right. Divergence costs 147 clocks at latency 0 and 144 at latency 10, and the ball needs it to be correct. Together the features run the ball 4.1 times faster at latency 0 and 8.3 times faster at latency 10.
 
-Here are the first instructions of the Mandelbrot program, from `python3 programs/watch.py mandelbrot 40`. Each row shows what the four threads of the first block hold after that instruction:
+## Instruction cache
 
-```
- clock line  instruction                        thread 0     thread 1     thread 2     thread 3
-    11    0  MUL R0, %blockIdx, %blockDim              0            0            0            0
-    21    1  ADD R0, R0, %threadIdx                    0            1            2            3
-    31    2  CONST R1, 72                             72           72           72           72
-    41    3  DIV R2, R0, R1                            0            0            0            0
-    51    4  MUL R3, R2, R1                            0            0            0            0
-    61    5  SUB R3, R0, R3                            0            1            2            3
-    71    6  CONST R4, 200                           200          200          200          200
-    81    7  ADD R4, R4, R2                          200          200          200          200
-    95    8  LDR R4, R4                          -529203      -529203      -529203      -529203
-```
+**The problem.** In tiny-gpu's design the fetcher reads every instruction from program memory, every time, for every block, and both cores queue on one program channel. Mandelbrot is 51 instructions long, and its run reads program memory 520,992 times. At latency 10 its fetches average 20.7 clocks each, because a fetch often waits for the other core's.
 
-Two things to read off it. Line 1 is where the threads split: the same `ADD` gives 0, 1, 2 and 3 because `%threadIdx` is different in each thread's register file. And each instruction takes 10 clocks (a load takes 14), while the ALUs work in one of them. This run has latency 0, so none of those clocks are memory being slow. `FETCH` takes 5 of the 10, the round trip through the program memory controller's handshake. The other five stages take one clock each.
+**The change.** Each core gets an instruction cache between its fetchers and the program memory controller (`rtl/icache.sv`). It is direct-mapped: an instruction at address `a` can only live in line `a mod lines`, and the line keeps the full address to tell a hit from a miss. A hit answers from the line. A miss goes to program memory and fills the line. The cache is not cleared when a warp is reset for its next block, so later blocks on the same core find the instructions earlier blocks fetched.
 
-The share of ALU-clocks spent on arithmetic is the ALU utilization. On the nine programs below it is 5 to 8% at latency 0 and 2 to 3% at latency 10. _Most of a core's clocks go to getting ready to compute._ Three of the four features each go after one reason.
+**What it bought.** A hit keeps `FETCH` to 4 clocks at any latency. At latency 0 that saves one clock of the five, and the cache cuts 6 to 10% of clocks on the nine programs. At latency 10 it replaces fetches that averaged 19 to 21 clocks, and cuts clocks by 2.1 to 2.9 times. On Mandelbrot, program memory reads drop from 520,992 to 102.
 
-## Thread
+**How it works with the others.** All of a core's warps fetch through its one cache, which takes their requests in turn, and the fetch-ahead of pipelining goes through it too. Warps without the cache mostly queue for program memory; [Warps](#warps) measures it.
 
-`kernels/ball.asm` is the program the step-through runs: it draws a shaded ball on a 16 × 16 picture, and thread `i` writes pixel `i`. It is 25 instructions. Its first six find the thread's pixel, row and column:
+**Where it fails.** A cache smaller than the code each block runs makes things worse. With 32 lines instead of 64, every instruction of the 68-instruction edge detector shares its line with another 32 addresses away, which evicts it before the next block reads it. All 156,468 fetches miss. A miss takes 7 clocks of `FETCH` against 5 with no cache, because the request and the answer each wait one clock in the cache. The run takes 997,918 clocks, against 841,382 with no cache at latency 0.
 
-```
-MUL R0, %blockIdx, %blockDim   ; R0 = the first thread of my block
-ADD R0, R0, %threadIdx         ; R0 = which pixel I am, i
-CONST R1, 16                   ; 16 pixels in a row
-DIV R2, R0, R1                 ; R2 = my row
-MUL R3, R2, R1
-SUB R3, R0, R3                 ; R3 = my column
-```
+## Divergence
 
-The next ones compute `(column - 7) × (column - 8) + (row - 7) × (row - 8)` into `R6`, which grows with the distance from the picture's centre. Then the branch decides whether this pixel is inside the ball:
+**The problem.** tiny-gpu's design gives each thread a program counter, but after a branch the whole block follows thread 0's. Threads that disagree with thread 0 run thread 0's path and write wrong values, and nothing reports it.
+
+`kernels/ball.asm` shows it. It draws a shaded ball on a 16 × 16 picture, and thread `i` writes pixel `i`. Each thread computes `(column - 7) × (column - 8) + (row - 7) × (row - 8)` into `R6`, which grows with the distance from the picture's centre. Then the branch decides whether this pixel is inside the ball:
 
 ```
 CONST R10, 43                  ; the ball's edge
@@ -199,63 +122,41 @@ Take the block of threads that draws pixels 112 to 115, the left end of row 7, o
 | 2 | 114 | 30 | negative | falls through to line 19 | 100 |
 | 3 | 115 | 20 | negative | falls through to line 19 | 150 |
 
-Thread 0 jumps and threads 1 to 3 do not. In tiny-gpu's design the block follows thread 0, so the whole block jumps to line 23 and stores `R11` as it stands. Threads 1 to 3 write 0 where they should write 40, 100 and 150. Blocks like this one, where the threads disagree at the branch, are where the ball's 46 wrong pixels come from. The [divergence](#divergence) feature fixes it.
+Thread 0 jumps and threads 1 to 3 do not. In tiny-gpu's design the block follows thread 0, so the whole block jumps to line 23 and stores `R11` as it stands. Threads 1 to 3 write 0 where they should write 40, 100 and 150. Blocks like this one, where the threads disagree at the branch, are where the ball's 46 wrong pixels come from.
 
-# The four features
+**The change.** Each thread keeps its own program counter, and the warp keeps a live bit per thread, cleared at that thread's `RET` (`rtl/sm.sv`). After each instruction the warp moves to the lowest program counter among its live threads. Only the threads at that line run. The others are masked off and write no register, memory or flag until the warp reaches their line. The warp is done when no thread is live. In the table above, threads 1 to 3 are at line 19 and thread 0 is at line 23. The warp runs lines 19 to 22 with thread 0 masked off, and then all four threads are at line 23 and run together again.
 
-Each feature is a switch on `gpu.sv`. `python3 programs/beyond.py` measures the first three on all nine programs. The ball is measured by `python3 programs/ball_breakdown.py`, on 2 cores with 4 ALUs each. Each row adds one change to the row above:
+**Why the lowest line.** After an `if`, the first line both paths reach comes after both of them, so running the lowest line finishes the lower path first and the threads meet there. In a loop, the threads still looping branch back to lower lines and run first, while the threads that left wait at the exit. The hardware for it is a live bit per thread and a circuit that finds the lowest of four program counters. It works whenever the meeting point sits after both paths in the program, as it does for an if, an if-else or a loop written in the usual order.
 
-| The ball | Clocks, latency 0 | ALUs busy | Clocks, latency 10 | ALUs busy |
-|---|---|---|---|---|
-| tiny-gpu's design | 7,811 | 5.8% | 19,854 | 2.3% |
-| + instruction cache | 7,068 | 6.4% | 7,727 | 5.8% |
-| + divergence | 7,215 | 6.2% | 7,871 | 5.7% |
-| + 2 warps | 3,683 | 12.2% | 4,204 | 10.7% |
-| + 4 warps | 1,906 | 23.6% | 2,379 | 18.9% |
-
-The first two rows get 46 pixels wrong, because the ball's one branch needs divergence. Every row after that draws every pixel right. Divergence costs 147 clocks at latency 0 and 144 at latency 10, and the ball needs it to be correct. Together the features run the ball 4.1 times faster at latency 0 and 8.3 times faster at latency 10.
-
-The nine programs are described in [How we know the numbers are right](#how-we-know-the-numbers-are-right).
-
-## Instruction cache
-
-**The problem.** In tiny-gpu's design the fetcher reads every instruction from program memory, every time, for every block, and both cores queue on one program channel.
-
-**The fix.** `rtl/icache.sv` keeps each core's recent instructions across blocks. It is direct-mapped with one instruction per line, and it answers a repeat fetch in 1 clock. On Mandelbrot, program memory reads drop from 520,992 to 102.
-
-**What it bought.** It saves 6 to 10% of clocks at latency 0, and cuts them by 2.1 to 2.9 times at latency 10, because fetch was where the waiting was.
-
-**Where it fails.** A cache smaller than the loop does not help. With 32 lines instead of 64, the 68-instruction edge detector evicts its own instructions every pass and runs slower than with no cache: 997,918 clocks against 841,382 at latency 0.
-
-## Divergence
-
-**The problem.** The ball above: threads that take different sides of a branch, and a core that follows only thread 0.
-
-**The fix.** Each thread keeps its own program counter. The block runs the lowest one among its live threads, and threads at another line are masked off, writing nothing, until they catch up. In the table above, threads 1 to 3 are at line 19 and thread 0 is at line 23. The block runs lines 19 to 22 with thread 0 masked off, and then all four threads are at line 23 and run together again.
+Real GPUs find the same meeting point in other ways. Pascal and earlier NVIDIA GPUs keep one program counter and an active mask per warp, and restore the mask where the paths meet (NVIDIA, 2017). Fung et al. (2007) describe a stack of active masks per warp that brings the threads back together at the branch's immediate post-dominator: the nearest block that every path from the branch to the end of the program goes through. Volta and later keep a program counter per thread, as this design does (NVIDIA, 2017).
 
 **What it bought.** On the nine programs it changes nothing, because their branches already converge. Its point is a program that could not run correctly before: `programs/divergent/mandelbrot` lets each pixel stop as soon as it escapes. Without divergence it gets 591 output words wrong.
 
-**What it costs.** Correctness costs some speed. With the cache on at latency 0, the right answer takes 1,108,336 clocks against 1,023,045 for the wrong one. Running every pixel the full count, as the nine-program Mandelbrot does, takes 2,399,485.
+**What it costs.** A masked thread's ALU sits idle, so a warp whose threads split runs both paths one after the other. With the cache on at latency 0, the early-exit Mandelbrot's right answer takes 1,108,336 clocks against 1,023,045 for the wrong one. Running every pixel the full count, as the nine-program Mandelbrot does, takes 2,399,485.
 
 ## Warps
 
-**The problem.** The ALUs idle while a block fetches, decodes or waits. A second core would keep them busier, but it copies the ALUs too.
+**The problem.** The ALUs idle while a block fetches, decodes or waits on memory: on tiny-gpu's design they work in one clock of ten at latency 0. A second core would keep them busier, but it copies the ALUs too.
 
-**The fix.** A warp copies only what holds a block's place in the program: registers, program counters, load-store units, a fetcher and a decoder. Several blocks live in a core at once, and each clock one warp that is ready to execute gets the shared ALUs, picked round-robin (`rtl/sm.sv`).
+**The change.** A warp copies only what holds a block's place in the program: registers, program counters, load-store units, a fetcher, a decoder and a scheduler stage. Several blocks live in a core at once, one per warp. The dispatcher treats each warp as a slot and hands it the next block when its block finishes. Each clock, the shared ALUs take one warp whose loads and stores have finished, picked round-robin (`rtl/sm.sv`).
 
-**What it bought.** At latency 0, compared with one warp, two warps about halve the clocks on eight of the nine programs, and four warps cut them by 3.5 to 4 times. XTEA does not speed up: its 8 threads make one block per core, so the extra warp slots have nothing to run.
+**What it bought.** At latency 0, compared with one warp, two warps about halve the clocks on eight of the nine programs, and four warps cut them by 3.5 to 4 times. XTEA does not speed up: its 8 threads make one block per core, so the extra warp slots have nothing to run. At latency 10 the step from 2 warps to 4 gains less on programs that load a lot, for the reason in [Where it stops](#where-it-stops).
 
-**What it costs.** Warps cost storage and no arithmetic. In the 32-bit build each warp adds 2,048 bits of registers (4 threads × 16 registers × 32 bits) for the same 4 ALUs.
+**How it works with the others.** Warps need the cache, because a core's warps share one path to program memory. On one core at latency 10, four warps without the cache run the ball in 21,524 clocks against 31,809 with one warp, 1.5 times faster, and program memory is handling a fetch on 16,896 of those clocks. With a 32-line cache, four warps run it in 4,111 clocks against 15,238, 3.7 times faster.
 
-**A naming difference.** Here a warp is a whole 4-thread block. In NVIDIA GPUs a warp is 32 threads, and a block holds many warps (NVIDIA, n.d.). Parallel Routines' video shows how a real GPU schedules them (Parallel Routines, 2026).
+**What it costs.** Warps cost storage and no arithmetic. In the 32-bit build each warp adds 2,048 bits of registers (4 threads × 16 registers × 32 bits) for the same 4 ALUs. [Fabrication](#fabrication) gives the area of a two-warps build.
+
+**A naming difference.** Here a warp is a whole 4-thread block. In NVIDIA GPUs a warp is 32 threads, and a block holds many warps (NVIDIA, n.d.). The scheduling carries over: each cycle, an SM's warp scheduler picks one warp that is ready to issue from the warps resident on it, and a large pool of warps stalled on memory is how the SM hides that wait (Modal, n.d.).
 
 ## Pipelining
 
-**The problem.** The fetcher sits idle while the ALUs work.
+**The problem.** In tiny-gpu's design the fetcher sits idle from `DECODE` until the next instruction's `FETCH`, while the ALUs work.
 
-**The fix.** At `REQUEST`, the fetcher starts reading line `pc + 1`, and keeps going while this instruction waits and executes. If the warp goes to that line next, it skips `FETCH` and decodes the early copy. After a taken branch the early copy is the wrong line, so it is dropped and the warp fetches as before.
+**The change.** At `REQUEST`, the warp's fetcher starts reading line `pc + 1`, and keeps going while this instruction waits and executes. If the warp goes to that line next, it skips `FETCH` and decodes the early copy. After a taken branch the early copy is the wrong line, so it is dropped and the warp fetches as before.
 
 ![Pipelining: the fetcher reads the next line while the instruction runs](docs/img/pipeline.svg)
+
+**How it works with the others.** The early fetch hides about 4 clocks of `FETCH` per instruction, and the cache decides whether that is all of it. On one core at latency 10, the ball runs 1,536 instructions. With the cache, it spends 6,469 clocks in `FETCH`, and adding pipelining leaves 647: a 4-clock hit fits inside the overlap. Without the cache, pipelining cuts `FETCH` from 23,040 clocks to 16,688, because a 15-clock trip to program memory is longer than the overlap.
 
 **What it bought.** On one generation of Game of Life, 1,024 threads at latency 0 (`python3 programs/life/life.py`):
 
@@ -278,8 +179,6 @@ At latency 10, going from 2 warps to 4 only takes the tumour classifier from 40,
 
 A speedup means nothing if the faster run gives a different answer, so every number here comes from a run that has to match a saved answer exactly.
 
-**Unit tests.** Each module has a cocotb test file, 52 tests in all. The tests for parts that wait on others randomize the memory timing, so a part that only works with one exact delay fails.
-
 **Nine programs.** Each has a saved input, output and clock count in `programs/runs/`. A run passes only if every output word and the clock count match.
 
 | Program | Threads | Instructions |
@@ -295,6 +194,8 @@ A speedup means nothing if the faster run gives a different answer, so every num
 | Encrypt data (XTEA) | 8 | 73 |
 
 They use a 32-bit build with 16-bit addresses. XTEA is the outside check: it is a published cipher with a published test value, so one wrong bit of arithmetic changes the whole output.
+
+**Unit tests.** Each module has a cocotb test file, 52 tests in all. The tests for parts that wait on others randomize the memory timing, so a part that only works with one exact delay fails.
 
 **Two simulators.** Icarus Verilog and Verilator give the same output words and clock counts on all 20 launches.
 
@@ -314,29 +215,22 @@ The step-through's ball is 255 threads on one core with memory answering in 10 c
 | Clocks with no warp past `FETCH` | 72.4% | 6.4% |
 | Layout | 509 × 226 µm, 7,174 logic cells | 1,378 × 226 µm, 17,063 logic cells |
 
-The two-warps build takes 2.7 times the area and 2.4 times the logic cells, and runs the ball 6.3 times faster. The step-through draws both layouts, names each part, and goes down to the transistors; Gray Chang's video shows how a CMOS inverter's two transistors are built (Chang, 2020).
+The two-warps build takes 2.7 times the area and 2.4 times the logic cells, and runs the ball 6.3 times faster. The step-through draws both layouts and names each part.
 
-# Simulation
+# Reproducing the numbers
 
-You need Icarus Verilog 12 or newer and cocotb 2.x:
-
-```sh
-brew install icarus-verilog      # or: sudo apt install iverilog
-pip install cocotb
-```
-
-Then, from the repository root:
+You need Icarus Verilog 12 or newer and cocotb 2.x ([docs/reference.md](docs/reference.md) has the install commands), and Verilator for the feature measurements. From the repository root:
 
 ```sh
-make test                                 # the 52 unit tests (each file should end FAIL=0)
-python3 programs/watch.py mandelbrot 40   # one program, one instruction at a time (2 to 3 min)
+python3 programs/beyond.py                # the cache, divergence and warps on all nine programs
+python3 programs/ball_breakdown.py        # the ball table in The four features
+python3 programs/life/life.py             # the Game of Life table
 python3 programs/replay.py                # every output word and clock count, all nine (about 5 min)
+make test                                 # the 52 unit tests (each file should end FAIL=0)
 make walkthrough                          # the step-through, at http://localhost:8804
 ```
 
-`make walkthrough` downloads five layout images (about 20 MB) the first time. The feature measurements need Verilator: `python3 programs/beyond.py`, `python3 programs/ball_breakdown.py` and `python3 programs/life/life.py`.
-
-To run your own kernel, write it in the assembler's syntax like `kernels/matadd.asm`, which adds two 8-element vectors on 8 threads. `test/test_gpu.py` shows how a test loads memory, sets the thread count and checks the result.
+The one-core ball numbers in [Warps](#warps) and [Pipelining](#pipelining) are the step-through's recorded runs, which `make -C walkthrough run` re-records.
 
 # Next steps
 
@@ -345,26 +239,16 @@ To run your own kernel, write it in the assembler's syntax like `kernels/matadd.
 - **Barriers.** Without a way for a block's threads to wait for each other, shared memory cannot be used safely.
 - **Warps inside a block.** Here a warp is a whole block, so a waiting block cannot be hidden by its own threads.
 
-# What's in the repo
-
-```
-rtl/          the GPU: 12 modules from tiny-gpu's design, plus sm.sv and icache.sv for the four features
-test/         cocotb unit tests, one per module
-asm/          the assembler
-kernels/      small kernels, and ball.asm, the step-through's shader
-programs/     the nine programs, their saved runs, beyond.py and the in-browser build
-walkthrough/  the step-through page and the scripts that make its assets
-docs/         reference.md and the diagrams above
-```
-
 # References
 
 [1] Adam Majmudar. "tiny-gpu." GitHub, 2024. https://github.com/adam-maj/tiny-gpu. More of his chip write-ups: "Chips deep dives." adammaj.com, 2024. https://adammaj.com/deep-dives
 
 [2] Branch Education. "How do Graphics Cards Work? Exploring GPU Architecture." YouTube, 2024. https://www.youtube.com/watch?v=h9Z4oGN89MU
 
-[3] NVIDIA. "CUDA C++ Programming Guide." https://docs.nvidia.com/cuda/cuda-c-programming-guide/
+[3] NVIDIA. "NVIDIA Tesla V100 GPU Architecture." Whitepaper WP-08608-001_v1.1, 2017. https://images.nvidia.com/content/volta-architecture/pdf/volta-architecture-whitepaper.pdf
 
-[4] Parallel Routines. "GPU Warps Explained: How SIMT Really Works Under the Hood (Visual Deep Dive) | M2L3." YouTube, 2026. https://www.youtube.com/watch?v=GveaLmXPJEY
+[4] Wilson W. L. Fung, Ivan Sham, George Yuan and Tor M. Aamodt. "Dynamic Warp Formation and Scheduling for Efficient GPU Control Flow." MICRO 2007. https://people.ece.ubc.ca/aamodt/papers/wwlfung.micro2007.pdf
 
-[5] Gray Chang. "CMOS Tech: NMOS and PMOS Transistors in CMOS Inverter (3-D View)." YouTube, 2020. https://www.youtube.com/watch?v=oSrUsM0hoPs
+[5] NVIDIA. "CUDA C++ Programming Guide." https://docs.nvidia.com/cuda/cuda-c-programming-guide/
+
+[6] Modal. "Warp Execution State." GPU Glossary, n.d. https://modal.com/gpu-glossary/perf/warp-execution-state

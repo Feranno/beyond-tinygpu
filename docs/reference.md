@@ -19,7 +19,7 @@ make walkthrough                # the chip step-through at http://localhost:8804
 ![beyond-tinygpu architecture](img/architecture.svg)
 
 The diagrams in `docs/img` are drawn by `docs/img/gen.py` in
-[beyond-tinygpu-course](https://github.com/Feranno/beyond-tinygpu-course), except `pipeline.svg`, which is drawn by hand in the same style.
+[beyond-tinygpu-course](https://github.com/Feranno/beyond-tinygpu-course), except `pipeline.svg` and `sm.svg`, which are drawn by hand in the same style.
 
 Each instruction goes through six stages, run by the core's scheduler:
 **fetch → decode → request → wait → execute → update**.
