@@ -64,7 +64,7 @@ The GPU runs one kernel at a time. To launch one, the host does four things:
 4. Hold `start` high until the GPU raises `done`.
 
 ```mermaid
-flowchart LR
+flowchart TD
   H[Host] -->|thread count| D[Device control register]
   D --> P[Dispatcher]
   P -->|a block| C0[Core 0]
@@ -267,7 +267,7 @@ The nine programs are described in [How we know the numbers are right](#how-we-k
 **The fix.** At `REQUEST`, the fetcher starts reading line `pc + 1`, and keeps going while this instruction waits and executes. If the warp goes to that line next, it skips `FETCH` and decodes the early copy. After a taken branch the early copy is the wrong line, so it is dropped and the warp fetches as before.
 
 ```mermaid
-flowchart LR
+flowchart TD
   F[FETCH] --> D[DECODE] --> R[REQUEST] --> W[WAIT] --> E[EXECUTE] --> U[UPDATE]
   U -->|"next line is pc + 1, already fetched"| D
   U -->|"taken branch: drop the early fetch"| F
