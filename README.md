@@ -63,17 +63,6 @@ The GPU runs one kernel at a time. To launch one, the host does four things:
 3. Write the thread count into the device control register.
 4. Hold `start` high until the GPU raises `done`.
 
-```mermaid
-flowchart TD
-  H[Host] -->|thread count| D[Device control register]
-  D --> P[Dispatcher]
-  P -->|a block| C0[Core 0]
-  P -->|a block| C1[Core 1]
-  C0 & C1 -->|fetch| PM[Program memory controller]
-  C0 & C1 -->|load, store| DM[Data memory controller]
-  P -->|done| H
-```
-
 The parts of the GPU:
 
 - **Device control register.** Holds the thread count the host wrote.
@@ -266,12 +255,7 @@ The nine programs are described in [How we know the numbers are right](#how-we-k
 
 **The fix.** At `REQUEST`, the fetcher starts reading line `pc + 1`, and keeps going while this instruction waits and executes. If the warp goes to that line next, it skips `FETCH` and decodes the early copy. After a taken branch the early copy is the wrong line, so it is dropped and the warp fetches as before.
 
-```mermaid
-flowchart TD
-  F[FETCH] --> D[DECODE] --> R[REQUEST] --> W[WAIT] --> E[EXECUTE] --> U[UPDATE]
-  U -->|"next line is pc + 1, already fetched"| D
-  U -->|"taken branch: drop the early fetch"| F
-```
+![Pipelining: the fetcher reads the next line while the instruction runs](docs/img/pipeline.svg)
 
 **What it bought.** On one generation of Game of Life, 1,024 threads at latency 0 (`python3 programs/life/life.py`):
 
