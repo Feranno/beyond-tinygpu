@@ -249,6 +249,6 @@ The one-core ball numbers in [Warps](#warps) and [Pipelining](#pipelining) are t
 
 [4] Wilson W. L. Fung, Ivan Sham, George Yuan and Tor M. Aamodt. "Dynamic Warp Formation and Scheduling for Efficient GPU Control Flow." MICRO 2007. https://people.ece.ubc.ca/aamodt/papers/wwlfung.micro2007.pdf
 
-[5] NVIDIA. "CUDA C++ Programming Guide." https://docs.nvidia.com/cuda/cuda-c-programming-guide/
+[5] NVIDIA. "CUDA C++ Programming Guide." n.d. https://docs.nvidia.com/cuda/cuda-c-programming-guide/
 
 [6] Modal. "Warp Execution State." GPU Glossary, n.d. https://modal.com/gpu-glossary/perf/warp-execution-state
