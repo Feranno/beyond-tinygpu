@@ -1,6 +1,6 @@
 """The ball's breakdown: kernels/ball.asm on tiny-gpu's design and with each beyond-tinygpu change.
 
-  python3 programs/ball_breakdown.py    prints the rows of the README's "What each feature buys" table
+  python3 programs/ball_breakdown.py    prints the rows of the ball table in the README's "The four features" section
 
 The same rtl/, switches, bench and 8 ALUs as beyond.py, with the ball's 255 threads as the launch.
 The expected picture comes from walkthrough/trace/isa.py. A row counts only if every pixel matches it.
