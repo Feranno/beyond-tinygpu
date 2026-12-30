@@ -19,7 +19,7 @@ make walkthrough                # the chip step-through at http://localhost:8804
 ![beyond-tinygpu architecture](img/architecture.svg)
 
 The diagrams in `docs/img` are drawn by `docs/img/gen.py` in
-[beyond-tinygpu-course](https://github.com/Feranno/beyond-tinygpu-course).
+[beyond-tinygpu-course](https://github.com/Feranno/beyond-tinygpu-course), except `pipeline.svg`, which is drawn by hand in the same style.
 
 Each instruction goes through six stages, run by the core's scheduler:
 **fetch → decode → request → wait → execute → update**.
@@ -67,7 +67,7 @@ order as the `nzp` field of BRnzp.
 
 Kernels live in `kernels/` and are assembled by `asm/assembler.py`.
 
-The core in `rtl/core.sv` follows tiny-gpu's design. The instruction cache, divergence, pipelining and warps are in `rtl/sm.sv` and `rtl/icache.sv`, behind switches on `gpu.sv`; see [What each feature buys](../README.md#what-each-feature-buys). Not built: data caches, shared memory, coalescing, tensor or special-function units.
+The core in `rtl/core.sv` follows tiny-gpu's design. The instruction cache, divergence, pipelining and warps are in `rtl/sm.sv` and `rtl/icache.sv`, behind switches on `gpu.sv`; see [The four features](../README.md#the-four-features). Not built: data caches, shared memory, coalescing, tensor or special-function units.
 
 ## Layout
 
