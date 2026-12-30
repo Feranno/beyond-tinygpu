@@ -329,8 +329,8 @@ Then, from the repository root:
 
 ```sh
 make test                                 # the 52 unit tests (each file should end FAIL=0)
-python3 programs/watch.py mandelbrot 40   # one program, one instruction at a time (about 2 min)
-python3 programs/replay.py                # every output word and clock count, all nine (about 4 min)
+python3 programs/watch.py mandelbrot 40   # one program, one instruction at a time (2 to 3 min)
+python3 programs/replay.py                # every output word and clock count, all nine (about 5 min)
 make walkthrough                          # the step-through, at http://localhost:8804
 ```
 
